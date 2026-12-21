@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { HealthModule } from './health/health.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { ResumeModule } from './resume/resume.module.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
@@ -15,6 +14,7 @@ import { LlmModule } from './llm/llm.module.js';
 
 @Module({
   imports: [
+    HealthModule,
     ProfileModule,
     ResumeModule,
     OpportunitiesModule,
@@ -27,7 +27,5 @@ import { LlmModule } from './llm/llm.module.js';
     MatchingModule,
     LlmModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}
