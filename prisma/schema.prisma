@@ -1,0 +1,12 @@
+// Schema do career-copilot. Os models entram nas tarefas do plano (Task 2 em diante).
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
