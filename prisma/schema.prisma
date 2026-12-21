@@ -1,4 +1,4 @@
-// Schema do career-copilot. Os models entram nas tarefas do plano (Task 2 em diante).
+// Schema do career-copilot. Novos models entram nas tarefas do plano.
 // Docs: https://pris.ly/d/prisma-schema
 
 generator client {
@@ -9,4 +9,11 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// Perfil-mestre: uma linha só (id = 1), gravada com upsert. O documento é validado por Zod na API.
+model Profile {
+  id        Int      @id @default(1)
+  data      Json
+  updatedAt DateTime @updatedAt
 }

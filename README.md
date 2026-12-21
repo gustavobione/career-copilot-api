@@ -43,6 +43,8 @@ Requisitos: Node 22+, Docker.
 npm install
 cp .env.example .env
 npm run db:up          # Postgres em 127.0.0.1:5432
+npm run db:migrate     # cria as tabelas
+npm run db:generate    # gera o cliente Prisma (src/generated, não versionado)
 npx playwright install chromium
 npm run start:dev      # http://127.0.0.1:3001
 ```
