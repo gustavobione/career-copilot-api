@@ -10,6 +10,13 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-21-career-copilot-design.md` (neste repo). Ler antes de começar.
 
+**Execução:** subagent-driven (um implementador e um revisor por tarefa), escolhido pelo dono.
+
+> **Estado em 21/12/2026 — esqueleto já criado e enviado.** Não gerar os projetos de novo; as tarefas partem daqui.
+> - **API:** NestJS **12** (ESM, imports relativos terminam em `.js`), já com **Vitest 4** (`vitest.config.ts`, `vitest.config.e2e.ts`) — não precisa de `unplugin-swc` nem remover Jest. Lint com **oxlint** (não ESLint). Módulos vazios gerados com `nest g`: profile, resume, opportunities, scout, applications, posts, insights, imports (controller + service) e prisma, matching, llm (service). `AppController`/`AppService` de exemplo ainda existem (a Task 1 os troca por `/health`). Validação pode usar `StandardSchemaValidationPipe` com Zod (ver `AGENTS.md`). `main.ts` já escuta em `127.0.0.1:3001` com CORS para `localhost:3000`.
+> - **Prisma 7.10:** `prisma.config.ts` (lê `.env` via `dotenv`), generator `prisma-client` com saída em `src/generated/prisma` (ESM, não versionado), `@prisma/adapter-pg` + `pg` instalados. Schema ainda sem models (a Task 2 cria `Profile`). `docker-compose.yml` e `docker/init-test-db.sql` prontos; scripts `db:up`, `db:down`, `db:migrate`, `db:deploy`, `db:generate`, `typecheck`. Dependências de M1 já instaladas: `@nestjs/config`, `@nestjs/swagger`, `@nestjs/schedule`, `zod` 4, `yaml`, `playwright` (Chromium baixado), `tsx`.
+> - **Web:** Next.js **16.5** com `cacheComponents` (hooks de URL e `params` precisam de `<Suspense>`; ler `node_modules/next/dist/docs/` antes de codar), Tailwind 4, shadcn/ui no estilo **Base UI** (prop `render`, não `asChild`), Vitest **5** + Testing Library + jsdom configurados, `openapi-fetch`/`openapi-typescript` instalados, script `api:types`. Maquete navegável: barra lateral (`src/components/app-sidebar.tsx`, itens em `src/lib/nav.ts`) e telas placeholder `/` (Hoje), `/radar`, `/oportunidades/[id]`, `/pipeline`, `/dados`, `/estudar`, `/posts`, `/perfil`, `/cvs` com `<ComingSoon>`. Portanto, na Task 8, `/` **não** redireciona para `/perfil`: é a tela Hoje; a Task 8 só adiciona o teste do layout e o CI. As Tasks 10 e 11 substituem os placeholders de `/perfil` e `/cvs`.
+
 ## Global Constraints
 
 - Tudo roda só no PC: API em `127.0.0.1:3001`, web em `localhost:3000`, Postgres em `127.0.0.1:5432`. CORS só para `http://localhost:3000`. Sem autenticação.
