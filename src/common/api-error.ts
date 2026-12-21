@@ -68,25 +68,24 @@ export class ApiErrorFilter implements ExceptionFilter {
     }
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      if (status === HttpStatus.NOT_FOUND) {
+      if (status < HttpStatus.INTERNAL_SERVER_ERROR) {
+        const code =
+          status === HttpStatus.NOT_FOUND ? 'NOT_FOUND' : 'VALIDATION_ERROR';
         return {
           status,
-          body: { error: { code: 'NOT_FOUND', message: exception.message } },
+          body: { error: { code, message: exception.message } },
         };
       }
-      if (status === HttpStatus.BAD_REQUEST) {
-        return {
-          status,
-          body: {
-            error: { code: 'VALIDATION_ERROR', message: exception.message },
-          },
-        };
-      }
+      this.logger.error(exception);
+      return { status, body: internalBody() };
     }
     this.logger.error(exception);
-    return {
-      status: HttpStatus.INTERNAL_SERVER_ERROR,
-      body: { error: { code: 'INTERNAL', message: 'Erro interno do servidor.' } },
-    };
+    return { status: HttpStatus.INTERNAL_SERVER_ERROR, body: internalBody() };
   }
+}
+
+function internalBody(): ApiErrorBody {
+  return {
+    error: { code: 'INTERNAL', message: 'Erro interno do servidor.' },
+  };
 }
