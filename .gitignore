@@ -1,9 +1,49 @@
+# Dependências e build
 node_modules/
 dist/
+build/
+*.tsbuildinfo
+
+# Testes e cobertura
 coverage/
+test-results/
+playwright-report/
+.vitest/
+
+# Variáveis de ambiente (só o exemplo vai para o Git)
 .env
 .env.*
 !.env.example
+
+# Dados pessoais e gerados — NUNCA versionar
+private/
 *.pdf
 *.db
-private/
+*.sqlite
+*.csv
+!examples/**/*.csv
+*.ofx
+uploads/
+exports/
+tmp/
+
+# Prisma (cliente gerado)
+src/generated/
+generated/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Configurações locais do Claude Code
+.claude/settings.local.json
