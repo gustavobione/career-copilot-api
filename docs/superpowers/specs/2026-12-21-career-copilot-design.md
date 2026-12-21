@@ -1,6 +1,6 @@
 # career-copilot — Design
 
-> Data: 21/12/2026 · Status: aprovado em conversa (aguardando revisão final do documento)
+> Data: 21/12/2026 · Status: aprovado
 > Repositórios: `career-copilot-api` (este) e `career-copilot-web`.
 
 ## 1. Intenção
@@ -174,19 +174,21 @@ Tokens do Gmail ficam no banco local, nunca no repositório.
 | M7 | Posts (ideias, rascunhos no tom do dono, calendário) |
 | M8 | (opcional) Demo pública com dados fictícios |
 
-## 8. Decisões tomadas pelo construtor (o dono pode mudar)
+## 8. Decisões
+
+**Do dono:** stack Next.js + NestJS em dois repos públicos; roda só no PC; **LLM padrão = Claude (API)**, porque não usa
+os dados enviados para treino (Gemini fica como adaptador alternativo, trocável no `.env`).
+
+**Do construtor (o dono pode mudar):**
 
 - Banco local é a fonte da verdade do perfil; o YAML em `../private/` é import/export e backup.
 - As 14 versões de CV viram variantes geradas a partir do perfil-mestre; o link do Google Docs de origem fica salvo só como referência.
 - Vitest nos dois repos (em vez do Jest padrão do NestJS), por consistência.
 - npm como gerenciador de pacotes; Node 22 LTS no CI.
-- Provedor de LLM configurável; o padrão é definido na revisão deste documento (ver Questões abertas).
 - `NO_RESPONSE` automático após 21 dias sem mudança de etapa.
 
 ## 9. Questões abertas
 
-- Provedor de LLM padrão. Gemini tem camada grátis, mas nela o Google pode usar os dados enviados para melhorar os modelos
-  (o CV e as candidaturas iriam junto). A API do Claude é paga por uso e não usa os dados para treino.
 - Quais APIs/RSS públicas entram no M5: decidir após conferir os termos de cada uma.
 
 ## 10. Deixado para o construtor
