@@ -140,6 +140,8 @@ export const DraftProfileSchema = z.strictObject({
 
 export const ProfileDraftSchema = z.strictObject({
   profile: DraftProfileSchema,
+  /** What the owner asked to hide: it stays hidden in every later import. */
+  hiddenTerms: Texts,
   /** Things the owner should check; `itemId` says where. */
   notes: z.array(
     z.strictObject({ id: Id, itemId: Text, field: Text, message: Text }),
@@ -179,6 +181,7 @@ export function emptyDraft(): ProfileDraft {
       languages: [],
       variants: [],
     },
+    hiddenTerms: [],
     notes: [],
     files: [],
   };

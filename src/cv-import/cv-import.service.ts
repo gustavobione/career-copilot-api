@@ -25,8 +25,10 @@ import {
   HiddenSchema,
   hideAgain,
   hidePersonalData,
+  rememberTerms,
   restore,
   withIdentities,
+  withTerms,
 } from './hide.js';
 import { mergeCv, pairItems, type ReadCv } from './merge.js';
 import { readPdfText } from './pdf-text.js';
@@ -73,11 +75,14 @@ export class CvImportService {
     cv: CvImport,
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
-    const { profile } = await this.drafts.read();
+    const { profile, hiddenTerms } = await this.drafts.read();
     // The text may have been edited: it is hidden again before it leaves.
     const { text, hidden } = hideAgain(
       removeCurriculoTags(cv.text),
-      withIdentities(cv.hidden, cv.identity, profile.identity),
+      withTerms(
+        withIdentities(cv.hidden, cv.identity, profile.identity),
+        hiddenTerms,
+      ),
     );
     const answer = await this.llm.run(
       readCvTask,
@@ -91,7 +96,7 @@ export class CvImportService {
       identity: cv.identity,
       read: restore(cleanStrings(answer), hidden),
     };
-    return this.pairAndSave(read, hidden, signal);
+    return this.pairAndSave(read, hidden, cv.hidden, signal);
   }
 
   /**
@@ -102,6 +107,7 @@ export class CvImportService {
   private async pairAndSave(
     read: ReadCv,
     hidden: Hidden[],
+    received: Hidden[],
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
     let draft = await this.drafts.read();
@@ -111,7 +117,9 @@ export class CvImportService {
       draft = await this.drafts.read();
       if (isDeepStrictEqual(pairItems(draft, read), sent)) {
         throwIfCanceled(signal);
-        return this.drafts.save(mergeCv(draft, read, pairs));
+        const merged = mergeCv(draft, read, pairs);
+        merged.hiddenTerms = rememberTerms(merged.hiddenTerms, received);
+        return this.drafts.save(merged);
       }
     }
   }
@@ -125,10 +133,14 @@ export class CvImportService {
   ): Promise<Pairs> {
     // There are targets only of the kinds the sources have.
     if (target.length === 0) return { pairs: [] };
-    let known = withIdentities(hidden, draft.profile.identity);
+    let known = withTerms(
+      withIdentities(hidden, draft.profile.identity),
+      draft.hiddenTerms,
+    );
     // One list for all, so that a value keeps one placeholder across items.
     const hide = (item: PairItem) => {
-      const result = hideAgain(item.text, known);
+      // The owner may have typed it: NFC, as everything that is hidden.
+      const result = hideAgain(item.text.normalize('NFC'), known);
       known = result.hidden;
       return { ...item, text: result.text };
     };

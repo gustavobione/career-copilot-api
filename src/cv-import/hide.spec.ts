@@ -1,8 +1,10 @@
 import {
   hideAgain,
   hidePersonalData,
+  rememberTerms,
   restore,
   withIdentities,
+  withTerms,
 } from './hide.js';
 
 const CV = `Ana Exemplo
@@ -483,5 +485,77 @@ describe('sites e e-mails já conhecidos', () => {
 
     expect(result.text).not.toMatch(/estudioaurora/i);
     expect(restore(result.text, result.hidden)).toBe(text);
+  });
+});
+
+describe('termos que o dono mandou ocultar', () => {
+  const other = (value: string, n = 1) => ({
+    placeholder: `[OUTRO_${n}]`,
+    value,
+    kind: 'OUTRO' as const,
+  });
+
+  it.each([
+    'Acme Secreta',
+    'acme secreta',
+    'ACME  SECRETA',
+    'Acme\nSecreta',
+    'Acme \n\t Secreta',
+    'Ácme Secretá',
+  ])('acha %j como foi escrito e devolve igual', (spelling) => {
+    const text = `App da ${spelling}, em React.`;
+
+    const result = hideAgain(text, [other('Acme Secreta')]);
+
+    expect(result.text).toMatch(/^App da \[OUTRO_\d\], em React\.$/);
+    expect(restore(result.text, result.hidden)).toBe(text);
+    expect(hideAgain(result.text, result.hidden)).toEqual(result);
+  });
+
+  it('só como palavras inteiras', () => {
+    const text = 'Acme Secretaria, MegaAcme Secreta e AcmeSecreta.';
+
+    expect(hideAgain(text, [other('Acme Secreta')]).text).toBe(text);
+  });
+
+  it('um termo com símbolos também', () => {
+    const { text } = hideAgain('Sou de C# (Sigma) há anos.', [
+      other('c#  (sigma)'),
+    ]);
+
+    expect(text).toBe('Sou de [OUTRO_2] há anos.');
+  });
+
+  it('é linear num texto de 60 mil caracteres', () => {
+    const text = `${'acme '.repeat(6_000)}${' '.repeat(15_000)}${'acme\n'.repeat(3_000)}`;
+    const started = Date.now();
+
+    const result = hideAgain(text, [other('acme acme Secreta')]);
+
+    expect(result.text).toBe(text);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it('withTerms junta cada termo como OUTRO, sem repetir', () => {
+    const known = [other('Acme Secreta', 3)];
+
+    expect(withTerms(known, ['Acme Secreta', 'Projeto Lua', '  '])).toEqual([
+      ...known,
+      other('Projeto Lua', 4),
+    ]);
+  });
+
+  it('rememberTerms guarda só os OUTRO, sem repetir grafias', () => {
+    const hidden = [
+      other('Acme\n  Secreta'),
+      other('ACME SECRETÁ', 2),
+      { placeholder: '[NOME_1]', value: 'Ana', kind: 'NOME' as const },
+      other(' Projeto\tLua ', 3),
+    ];
+
+    expect(rememberTerms(['projeto lua'], hidden)).toEqual([
+      'projeto lua',
+      'Acme Secreta',
+    ]);
   });
 });

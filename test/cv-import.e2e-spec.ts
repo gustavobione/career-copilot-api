@@ -9,6 +9,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
 import { CvImportService } from '../src/cv-import/cv-import.service.js';
 import { hideAgain } from '../src/cv-import/hide.js';
+import { draftFromProfile } from '../src/profile-draft/profile-draft.schema.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { Profile } from '../src/profile/profile.schema.js';
 import { renderResumeHtml } from '../src/resume/resume-html.js';
@@ -716,6 +717,123 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       await importCv(typed('a '.repeat(30_000))).expect(201);
     });
 
+    const secret = (value: string) => ({
+      placeholder: '[OUTRO_1]',
+      value,
+      kind: 'OUTRO',
+    });
+
+    /** A Portuguese CV with a hidden term, then an English one to pair. */
+    const importSecret = async () => {
+      const pt = typed('Testei o app da [OUTRO_1].', {
+        hidden: [secret('Acme Secreta')],
+      });
+      replies(
+        {
+          output: read({
+            experiences: [
+              experience({ bullets: ['Testei o app da [OUTRO_1].'] }),
+            ],
+          }),
+        },
+        {
+          output: read({
+            experiences: [
+              experience({ role: 'QA Analyst', bullets: ['Tested the app.'] }),
+            ],
+          }),
+        },
+        { output: { pairs: [{ source: 'en1', target: 'pt1' }] } },
+      );
+      return (await importCv(pt).expect(201)).body.draft;
+    };
+
+    const englishText = (text: string, hidden: object[] = []) =>
+      typed(text, { fileName: 'QA EN.pdf', lang: 'en', hidden });
+
+    const SECRET = /acme\s+secreta/i;
+
+    it.each([
+      ['sem o termo', 'Tested the app.', []],
+      [
+        'com o termo em outra caixa',
+        'Worked at [OUTRO_1].',
+        [secret('ACME SECRETA')],
+      ],
+      ['num lote sem a marca', 'Worked at acme secreta.', []],
+      ['com o termo quebrado em linhas', 'Worked at Acme\nSecreta.', []],
+    ])(
+      'o termo oculto não vai ao Claude num CV %s',
+      async (_, text, hidden) => {
+        const first = await importSecret();
+        expect(first.hiddenTerms).toEqual(['Acme Secreta']);
+        // The term is back in the draft's texts.
+        expect(first.profile.experiences[0].bullets[0].text).toBe(
+          'Testei o app da Acme Secreta.',
+        );
+
+        const res = await importCv(englishText(text, hidden)).expect(201);
+
+        const calls = prompts();
+        expect(calls).toHaveLength(3);
+        for (const { input } of calls) expect(input).not.toMatch(SECRET);
+        expect(calls[2].input).toContain('Testei o app da [OUTRO_');
+        expect(res.body.draft.hiddenTerms).toEqual(['Acme Secreta']);
+        expect(
+          res.body.draft.profile.experiences[0].bullets[0].translations.en.text,
+        ).toBe('Tested the app.');
+      },
+    );
+
+    it('PUT mantém os termos; publicar e descartar os apagam', async () => {
+      replies({ output: read() });
+      const body = typed('Fiz [OUTRO_1].', {
+        hidden: [secret('Acme Secreta')],
+      });
+      const draft = (await importCv(body).expect(201)).body.draft;
+
+      await http().put('/profile-draft').send(draft).expect(200);
+      expect((await storedDraft()).hiddenTerms).toEqual(['Acme Secreta']);
+
+      await http().delete('/profile-draft').expect(204);
+      await importCv(typed('Um.')).expect(201);
+      expect((await storedDraft()).hiddenTerms).toEqual([]);
+
+      const complete = draftFromProfile(makeProfile());
+      complete.hiddenTerms = ['Acme Secreta'];
+      await http().put('/profile-draft').send(complete).expect(200);
+      const published = await http().post('/profile-draft/publish').expect(200);
+      expect(published.body).toEqual(makeProfile());
+      await http().get('/profile-draft').expect(404);
+      await importCv(typed('Dois.')).expect(201);
+      expect((await storedDraft()).hiddenTerms).toEqual([]);
+    });
+
+    it('um texto com acentos combinados esconde o domínio inteiro', async () => {
+      const text = 'Fiz estúdio-aurora.com/ana hoje.'.normalize('NFD');
+
+      await importCv(typed(text)).expect(201);
+
+      expect(prompts()[0].input).toBe(
+        '<curriculo>\nFiz [LINK_1] hoje.\n</curriculo>',
+      );
+    });
+
+    it('o texto do PDF sai em NFC, sem sobra de domínio acentuado', async () => {
+      const profile = makeCvProfile();
+      profile.experiences[0].bullets[0].text =
+        'Publiquei estúdio-aurora.com/ana e mantive.'.normalize('NFD');
+      const printer = new PdfService();
+      const bytes = await printer.render(renderResumeHtml(profile, 'qa-pt'));
+      await printer.onModuleDestroy();
+
+      const cv = await readPdf(bytes, 'QA.pdf');
+
+      expect(cv.text).toBe(cv.text.normalize('NFC'));
+      expect(cv.text).toContain('e mantive');
+      expect(cv.text).not.toMatch(/aurora|dio-/);
+    });
+
     it('documenta a rota e o componente CvImport', async () => {
       const res = await http().get('/docs-json').expect(200);
       const route = res.body.paths['/cv-import/cvs'].post;
@@ -736,6 +854,9 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
         '504',
         'default',
       ]);
+      expect(res.body.components.schemas.ProfileDraft.required).toContain(
+        'hiddenTerms',
+      );
       expect(res.body.components.schemas.CvImport.required).toEqual([
         'fileName',
         'lang',

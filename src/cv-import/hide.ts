@@ -170,6 +170,20 @@ export function hideAgain(
 // The protocol and `www.`, each on its own or both, and the final slash.
 const ADDRESS_EXTRAS = /^(?:https?:\/\/)?(?:www\.)?|\/+$/gi;
 
+/** Adds to the list, with the next number of its kind, what it lacks. */
+function addKnown(list: Hidden[], kind: HiddenKind, raw: string): void {
+  const value = raw.trim().normalize('NFC');
+  const known = list.some((item) => item.kind === kind && item.value === value);
+  if (!value || known) return;
+  const numbers = list.flatMap(({ placeholder }) =>
+    [...placeholder.matchAll(PLACEHOLDER)]
+      .filter((match) => match[1] === kind)
+      .map((match) => Number(match[2])),
+  );
+  const placeholder = `[${kind}_${Math.max(0, ...numbers) + 1}]`;
+  list.push({ placeholder, value, kind });
+}
+
 /**
  * The list plus what these identities say, for `hideAgain`: a text may hold
  * the owner's data though nothing in it was recognized.
@@ -179,31 +193,38 @@ export function withIdentities(
   ...identities: FoundIdentity[]
 ): Hidden[] {
   const list = [...hidden];
-  const add = (kind: HiddenKind, raw: string) => {
-    const value = raw.trim();
-    const known = list.some(
-      (item) => item.kind === kind && item.value === value,
-    );
-    if (!value || known) return;
-    const numbers = list.flatMap(({ placeholder }) =>
-      [...placeholder.matchAll(PLACEHOLDER)]
-        .filter((match) => match[1] === kind)
-        .map((match) => Number(match[2])),
-    );
-    const placeholder = `[${kind}_${Math.max(0, ...numbers) + 1}]`;
-    list.push({ placeholder, value, kind });
-  };
   for (const { name, location, email, phone, links } of identities) {
-    add('NOME', name);
-    add('LOCAL', location);
-    add('EMAIL', email);
-    add('TELEFONE', phone);
+    addKnown(list, 'NOME', name);
+    addKnown(list, 'LOCAL', location);
+    addKnown(list, 'EMAIL', email);
+    addKnown(list, 'TELEFONE', phone);
     for (const { url } of links) {
-      add('LINK', url);
+      addKnown(list, 'LINK', url);
       // And as a CV may write it: a site with no path has nothing else to be
       // told by.
-      add('LINK', url.trim().replace(ADDRESS_EXTRAS, ''));
+      addKnown(list, 'LINK', url.trim().replace(ADDRESS_EXTRAS, ''));
     }
+  }
+  return list;
+}
+
+/** The list plus the terms the owner asked to hide before. */
+export function withTerms(hidden: Hidden[], terms: string[]): Hidden[] {
+  const list = [...hidden];
+  for (const term of terms) addKnown(list, 'OUTRO', term);
+  return list;
+}
+
+/** The terms plus those this list brings, one per spelling. */
+export function rememberTerms(terms: string[], hidden: Hidden[]): string[] {
+  const key = (term: string) => fold(term).text;
+  const known = new Set(terms.map(key));
+  const list = [...terms];
+  for (const { kind, value } of hidden) {
+    const term = value.trim().replace(/\s+/g, ' ');
+    if (kind !== 'OUTRO' || !term || known.has(key(term))) continue;
+    known.add(key(term));
+    list.push(term);
   }
   return list;
 }
@@ -277,6 +298,7 @@ const ANY_SPELLING = new Set<HiddenKind>([
   'ENDERECO',
   'EMAIL',
   'LINK',
+  'OUTRO',
 ]);
 
 /** Every other occurrence of these values, longest first. */
@@ -293,31 +315,56 @@ function addValues(
   const searches = new Map(
     values.map(({ value, kind }) => {
       const loose = ANY_SPELLING.has(kind);
-      const needle = loose ? fold(value).text : value;
-      return [`${loose} ${needle}`, { needle, kind, loose }];
+      // The owner's own terms are also found broken across lines.
+      const spaced = kind === 'OUTRO';
+      let needle = loose ? fold(value).text : value;
+      if (spaced) needle = needle.trim().replace(/\s+/g, ' ');
+      return [`${spaced} ${loose} ${needle}`, { needle, kind, loose, spaced }];
     }),
   );
-  for (const { needle, kind, loose } of [...searches.values()].sort(
+  for (const { needle, kind, loose, spaced } of [...searches.values()].sort(
     (a, b) => b.needle.length - a.needle.length,
   )) {
     if (!needle) continue;
     const { text, starts } = loose ? (folded ??= fold(spans.text)) : exact;
-    let start = text.indexOf(needle);
-    while (start !== -1) {
-      const end = start + needle.length;
+    const found = spaced ? wordsIn(text, needle) : occurrences(text, needle);
+    for (const [start, end] of found) {
       // Not a piece of a longer word or number.
       if (
-        !cuts(text[start - 1], needle[0]) &&
-        !cuts(needle.at(-1), text[end])
+        cuts(text[start - 1], text[start]) ||
+        cuts(text[end - 1], text[end])
       ) {
-        spans.add(
-          kind,
-          starts ? starts[start] : start,
-          starts ? (starts[end] ?? spans.text.length) : end,
-        );
+        continue;
       }
-      start = text.indexOf(needle, start + 1);
+      spans.add(
+        kind,
+        starts ? starts[start] : start,
+        starts ? (starts[end] ?? spans.text.length) : end,
+      );
     }
+  }
+}
+
+/** Where the needle is written, as it is. */
+function* occurrences(
+  text: string,
+  needle: string,
+): Generator<[number, number]> {
+  let start = text.indexOf(needle);
+  while (start !== -1) {
+    yield [start, start + needle.length];
+    start = text.indexOf(needle, start + 1);
+  }
+}
+
+/** Where its words are written in a row, whatever space is between them. */
+function* wordsIn(text: string, needle: string): Generator<[number, number]> {
+  // Literal words apart from the spaces, so no backtracking builds up.
+  const pattern = new RegExp(needle.split(' ').map(escape).join('\\s+'), 'g');
+  for (let match; (match = pattern.exec(text));) {
+    yield [match.index, match.index + match[0].length];
+    // An occurrence may overlap one that cuts a word.
+    pattern.lastIndex = match.index + 1;
   }
 }
 
