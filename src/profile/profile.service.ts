@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ApiError } from '../common/api-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -13,6 +13,8 @@ const PROFILE_ID = 1;
 
 @Injectable()
 export class ProfileService {
+  private readonly logger = new Logger(ProfileService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async get(): Promise<Profile> {
@@ -24,7 +26,16 @@ export class ProfileService {
     }
     // Parsing restores the schema's key order, which jsonb does not keep.
     // Not `validateProfile`: bad stored data is our fault (500), not a 400.
-    return ProfileSchema.parse(row.data);
+    const result = ProfileSchema.safeParse(row.data);
+    if (result.success) return result.data;
+    // Paths only: the values are personal data.
+    const paths = result.error.issues.map(({ path }) => path.join('.'));
+    this.logger.error(`Perfil salvo fora do schema em: ${paths.join(', ')}`);
+    throw new ApiError(
+      500,
+      'INTERNAL',
+      'O perfil salvo não segue o formato atual. Importe o YAML de novo.',
+    );
   }
 
   async save(input: unknown): Promise<Profile> {

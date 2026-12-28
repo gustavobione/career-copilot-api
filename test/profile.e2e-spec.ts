@@ -111,17 +111,29 @@ describe('Profile (e2e)', () => {
     });
   });
 
-  it('perfil salvo que não passa no schema → 500 INTERNAL', async () => {
-    await prisma.profile.create({ data: { id: 1, data: { identity: {} } } });
-    const log = vi
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => {});
+  it.each(['/profile', '/profile/export'])(
+    'GET %s com perfil salvo fora do schema → 500 INTERNAL, sem logar valores',
+    async (path) => {
+      const data = { identity: { name: 'Ana Exemplo', email: 'ana' } };
+      await prisma.profile.create({ data: { id: 1, data } });
+      const log = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
 
-    const res = await http().get('/profile').expect(500);
-    expect(res.body.error.code).toBe('INTERNAL');
-    expect(log).toHaveBeenCalled();
-    log.mockRestore();
-  });
+      const res = await http().get(path).expect(500);
+
+      expect(res.body.error).toEqual({
+        code: 'INTERNAL',
+        message:
+          'O perfil salvo não segue o formato atual. Importe o YAML de novo.',
+      });
+      const logged = log.mock.calls.flat().map(String).join('\n');
+      expect(logged).toContain('identity.email');
+      expect(logged).toContain('experiences');
+      expect(logged).not.toMatch(/Ana Exemplo|"ana"/);
+      log.mockRestore();
+    },
+  );
 
   it('POST /profile/import como formulário é recusado e mantém o anterior', async () => {
     await http().put('/profile').send(makeProfile()).expect(200);
