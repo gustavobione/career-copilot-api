@@ -258,6 +258,31 @@ describe('validateProfile', () => {
     ]);
   });
 
+  it.each(['CONCLUIDO', 'TRANCADO'] as const)(
+    'rejeita curso %s sem data final',
+    (status) => {
+      const profile = makeProfile();
+      Object.assign(profile.education[0], { status, end: null });
+      expect(errorOf(profile).code).toBe('VALIDATION_ERROR');
+      expect(errorOf(profile).issues).toEqual([
+        {
+          path: 'education.0.end',
+          message:
+            'A data final é obrigatória quando o curso não está em andamento.',
+        },
+      ]);
+    },
+  );
+
+  it.each([null, '2027-12'])(
+    'aceita curso EM_ANDAMENTO com data final %s',
+    (end) => {
+      const profile = makeProfile();
+      Object.assign(profile.education[0], { status: 'EM_ANDAMENTO', end });
+      expect(validateProfile(profile).education[0].end).toBe(end);
+    },
+  );
+
   it('aceita end igual a start', () => {
     const profile = makeProfile();
     profile.experiences[1].end = profile.experiences[1].start;

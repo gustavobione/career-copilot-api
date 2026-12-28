@@ -213,6 +213,16 @@ export const ProfileSchema = z
       );
     });
 
+    // A null end means "still going on".
+    profile.education.forEach(({ end, status }, i) => {
+      if (end === null && status !== 'EM_ANDAMENTO') {
+        report(
+          ['education', i, 'end'],
+          'A data final é obrigatória quando o curso não está em andamento.',
+        );
+      }
+    });
+
     for (const list of ['experiences', 'education'] as const) {
       profile[list].forEach(({ start, end }, i) => {
         // YYYY-MM sorts chronologically as text.
