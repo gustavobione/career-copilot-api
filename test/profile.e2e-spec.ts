@@ -254,6 +254,11 @@ describe('Profile (e2e)', () => {
       'YAML_PARSE_ERROR',
       'NOT_FOUND',
       'TRANSLATION_MISSING',
+      'LLM_UNAVAILABLE',
+      'LLM_LIMIT',
+      'LLM_FAILED',
+      'PDF_UNREADABLE',
+      'CANCELED',
       'INTERNAL',
     ]);
     expect(error.properties.issues.items.required).toEqual(['path', 'message']);
