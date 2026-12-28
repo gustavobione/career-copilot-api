@@ -246,6 +246,34 @@ describe('validateProfile', () => {
     ]);
   });
 
+  it('rejeita texto vazio nos campos em português', () => {
+    const profile = makeProfile();
+    profile.experiences[0].company = '';
+    profile.projects[0].description = '';
+    expect(pathsOf(profile)).toEqual([
+      'experiences.0.company',
+      'projects.0.description',
+    ]);
+  });
+
+  it('rejeita texto vazio nos opcionais e nos itens de lista', () => {
+    const profile = makeProfile();
+    profile.identity.phone = '';
+    profile.identity.links = [{ label: '', url: 'https://example.com' }];
+    profile.targets.roles = [''];
+    profile.targets.cities = [''];
+    profile.experiences[0].context = '';
+    profile.skills[0].aliases = [''];
+    expect(pathsOf(profile)).toEqual([
+      'identity.phone',
+      'identity.links.0.label',
+      'targets.roles.0',
+      'targets.cities.0',
+      'experiences.0.context',
+      'skills.0.aliases.0',
+    ]);
+  });
+
   it('rejeita end antes de start', () => {
     const profile = makeProfile();
     profile.experiences[1].end = '2022-02';

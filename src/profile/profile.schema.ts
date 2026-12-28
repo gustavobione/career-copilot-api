@@ -7,6 +7,8 @@ import {
 } from './languages.js';
 
 const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+// Required or not, a text is never empty.
+const Text = z.string().min(1);
 const Id = z.string().regex(/^[a-z0-9-]+$/); // slug, e.g. "acme-qa-1"
 // Links end up in an href, so no `javascript:` and the like.
 const WebUrl = z.url({ protocol: /^https?$/ });
@@ -17,7 +19,7 @@ const WebUrl = z.url({ protocol: /^https?$/ });
  * gives the web app typed translations.
  */
 function translations<Field extends string>(...fields: Field[]) {
-  const text = z.string().min(1).optional();
+  const text = Text.optional();
   const entry = z
     .strictObject(
       Object.fromEntries(fields.map((field) => [field, text])) as Record<
@@ -37,34 +39,34 @@ function translations<Field extends string>(...fields: Field[]) {
 
 const Bullet = z.strictObject({
   id: Id,
-  text: z.string().min(1), // PT
+  text: Text, // PT
   translations: translations('text'),
-  skills: z.array(z.string()).default([]), // names that exist in skills[]
+  skills: z.array(Text).default([]), // names that exist in skills[]
 });
 
 const Experience = z.strictObject({
   id: Id,
-  company: z.string(),
-  role: z.string(),
+  company: Text,
+  role: Text,
   contract: z.enum(['CLT', 'PJ', 'ESTAGIO', 'FREELA', 'SOCIO']).optional(),
   start: YearMonth,
   end: YearMonth.nullable(), // null = current
-  context: z.string().optional(),
+  context: Text.optional(),
   translations: translations('role', 'context'),
   bullets: z.array(Bullet).min(1),
 });
 
 const Project = z.strictObject({
   id: Id,
-  name: z.string(),
+  name: Text,
   url: WebUrl.optional(),
-  description: z.string(),
+  description: Text,
   translations: translations('description'),
   bullets: z.array(Bullet).default([]),
 });
 
 const Skill = z.strictObject({
-  name: z.string(),
+  name: Text,
   translations: translations('name'), // only when the name is Portuguese
   category: z.enum([
     'FRONT',
@@ -77,13 +79,13 @@ const Skill = z.strictObject({
     'OTHER',
   ]),
   level: z.enum(['BASICO', 'INTERMEDIARIO', 'AVANCADO']),
-  aliases: z.array(z.string()).default([]), // e.g. "Next" for "Next.js"
+  aliases: z.array(Text).default([]), // e.g. "Next" for "Next.js"
 });
 
 const Education = z.strictObject({
   id: Id,
-  institution: z.string(),
-  course: z.string(),
+  institution: Text,
+  course: Text,
   kind: z.enum(['GRADUACAO', 'CURSO', 'EXTENSAO']),
   start: YearMonth,
   end: YearMonth.nullable(),
@@ -92,42 +94,40 @@ const Education = z.strictObject({
 });
 
 const Language = z.strictObject({
-  name: z.string(),
-  level: z.string(),
+  name: Text,
+  level: Text,
   translations: translations('name', 'level'),
 });
 
 const Variant = z.strictObject({
   id: Id,
-  name: z.string(), // e.g. "QA PT"
+  name: Text, // e.g. "QA PT"
   lang: z.enum(LANGUAGES),
-  headline: z.string(), // title at the top of the resume
-  summary: z.string(), // in the variant's language
+  headline: Text, // title at the top of the resume
+  summary: Text, // in the variant's language
   bulletIds: z.array(Id).min(1), // order = order in the resume
-  skillNames: z.array(z.string()).min(1),
+  skillNames: z.array(Text).min(1),
   sourceDocUrl: WebUrl.optional(), // source Google Docs link
 });
 
 export const ProfileSchema = z
   .strictObject({
     identity: z.strictObject({
-      name: z.string(),
-      location: z.string(),
+      name: Text,
+      location: Text,
       email: z.email(),
-      phone: z.string().optional(),
-      links: z
-        .array(z.strictObject({ label: z.string(), url: WebUrl }))
-        .default([]),
+      phone: Text.optional(),
+      links: z.array(z.strictObject({ label: Text, url: WebUrl })).default([]),
     }),
     targets: z.strictObject({
-      roles: z.array(z.string()).default([]),
+      roles: z.array(Text).default([]),
       contracts: z
         .array(z.enum(['CLT', 'PJ', 'ESTAGIO', 'FREELA']))
         .default([]),
       workModels: z
         .array(z.enum(['REMOTO', 'HIBRIDO', 'PRESENCIAL']))
         .default([]),
-      cities: z.array(z.string()).default([]),
+      cities: z.array(Text).default([]),
       salaryMin: z.number().int().positive().optional(),
       salaryTarget: z.number().int().positive().optional(),
     }),
