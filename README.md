@@ -37,17 +37,15 @@ Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-w
 
 ## Rodando local
 
-Requisitos: Node 22+, Docker.
+Requisitos: Node 22+ e Docker aberto.
 
 ```bash
 npm install
-cp .env.example .env
-npm run db:up          # Postgres em 127.0.0.1:5432
-npm run db:migrate     # cria as tabelas
-npm run db:generate    # gera o cliente Prisma (src/generated, não versionado)
-npx playwright install chromium
-npm run start:dev      # http://127.0.0.1:3001
+npm run dev            # sobe o Postgres, aplica as migrações e inicia em http://127.0.0.1:3001
 ```
+
+A API lê o arquivo `.env` sozinha. Só ao clonar o projeto pela primeira vez é preciso criá-lo, a partir do `.env.example`
+(ele fica fora do Git porque vai guardar a chave da IA). Para gerar PDFs: `npx playwright install chromium`.
 
 Testes: `npm test` (unitários) e `npm run test:e2e`.
 
