@@ -7,7 +7,7 @@ import { ApiError } from './api-error.js';
  */
 export async function writePersonalData<T>(
   logger: Logger,
-  what: 'o perfil' | 'o rascunho',
+  what: 'o perfil' | 'o rascunho' | 'os termos ocultos',
   write: () => PromiseLike<T>,
 ): Promise<T> {
   try {

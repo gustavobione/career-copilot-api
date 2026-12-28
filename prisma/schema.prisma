@@ -24,3 +24,11 @@ model ProfileDraft {
   data      Json
   updatedAt DateTime @updatedAt
 }
+
+// Termos que o dono mandou ocultar: valem para toda importação, até serem tirados.
+model HiddenTerm {
+  id        Int      @id @default(autoincrement())
+  value     String
+  key       String   @unique // o valor sem caixa nem acentos
+  createdAt DateTime @default(now())
+}

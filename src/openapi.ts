@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { ApiErrorBodySchema } from './common/api-error.js';
 import { CvImportSchema } from './cv-import/cv-import.schema.js';
 import { CvTextSchema } from './cv-import/cv-import.service.js';
+import { HiddenTermsSchema } from './hidden-terms/hidden-terms.schema.js';
 import { LlmStatusSchema } from './llm/llm.service.js';
 import { ProfileSchema } from './profile/profile.schema.js';
 import {
@@ -31,6 +32,7 @@ export function setupOpenApi(app: INestApplication): void {
       LlmStatus: toOpenApi(LlmStatusSchema),
       CvText: toOpenApi(CvTextSchema),
       CvImport: toOpenApi(CvImportSchema),
+      HiddenTerms: toOpenApi(HiddenTermsSchema),
       ApiError: toOpenApi(ApiErrorBodySchema),
     },
   };

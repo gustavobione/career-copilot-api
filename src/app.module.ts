@@ -13,6 +13,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { MatchingModule } from './matching/matching.module.js';
 import { LlmModule } from './llm/llm.module.js';
 import { CvImportModule } from './cv-import/cv-import.module.js';
+import { HiddenTermsModule } from './hidden-terms/hidden-terms.module.js';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { CvImportModule } from './cv-import/cv-import.module.js';
     MatchingModule,
     LlmModule,
     CvImportModule,
+    HiddenTermsModule,
   ],
 })
 export class AppModule {}

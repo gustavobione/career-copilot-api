@@ -86,6 +86,11 @@ export function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** What tells two terms apart: no case, no accents, single spaces. */
+export function termKey(term: string): string {
+  return fold(term).text.trim().replace(/\s+/g, ' ');
+}
+
 /**
  * The text in lower case without accents, and where each of its characters
  * starts in the original.
