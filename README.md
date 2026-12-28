@@ -51,6 +51,7 @@ Para carregar o perfil de exemplo (fictício): `npm run seed`. Para substituir o
 `npm run seed -- caminho/do/perfil.yaml`.
 
 Com a API rodando, a documentação das rotas fica em http://127.0.0.1:3001/docs.
+O CV em PDF abre no navegador, por exemplo http://127.0.0.1:3001/resumes/variants/qa-pt/pdf (variante do perfil de exemplo).
 
 Testes: `npm test` (unitários) e `npm run test:e2e`.
 
