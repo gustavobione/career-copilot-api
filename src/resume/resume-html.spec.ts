@@ -72,6 +72,15 @@ describe('formatPeriod', () => {
     expect(formatPeriod('2026-01', null, 'en')).toBe('Jan 2026 – Present');
   });
 
+  it.each([
+    ['pt-BR', 'dez/2023'],
+    ['en', 'Dec 2023'],
+  ] as const)(
+    'começo e fim no mesmo mês aparecem uma vez (%s)',
+    (lang, text) => {
+      expect(formatPeriod('2023-12', '2023-12', lang)).toBe(text);
+    },
+  );
 });
 
 describe('headings', () => {

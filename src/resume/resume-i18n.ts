@@ -86,5 +86,6 @@ export function formatPeriod(
     const [year, month] = yearMonth.split('-');
     return monthYear(months[Number(month) - 1], year);
   };
+  if (start === end) return format(start);
   return `${format(start)} – ${end === null ? current : format(end)}`;
 }
