@@ -1,4 +1,5 @@
 import { makeProfile } from '../../test/fixtures/profile.js';
+import type { HiddenTermsService } from '../hidden-terms/hidden-terms.service.js';
 import type { LlmService } from '../llm/llm.service.js';
 import {
   draftFromProfile,
@@ -29,6 +30,19 @@ const answer = {
   languages: [],
 };
 
+/** The stored terms, in memory. */
+function fakeTerms(steps: string[] = []) {
+  const stored: string[] = [];
+  const service = {
+    list: async () => stored.map((value, id) => ({ id, value })),
+    add: async (values: string[]) => {
+      steps.push('keep');
+      stored.push(...values);
+    },
+  };
+  return { stored, service: service as unknown as HiddenTermsService };
+}
+
 function setUp(run: () => Promise<unknown>) {
   const steps: string[] = [];
   let draft: ProfileDraft = emptyDraft();
@@ -52,6 +66,7 @@ function setUp(run: () => Promise<unknown>) {
   const service = new CvImportService(
     llm as unknown as LlmService,
     drafts as unknown as ProfileDraftService,
+    fakeTerms(steps).service,
   );
   return { service, steps };
 }
@@ -68,7 +83,8 @@ describe('CvImportService.import', () => {
     ]);
 
     const one = ['read', 'claude', 'read', 'read', 'save'];
-    expect(steps).toEqual([...one, ...one]);
+    // The terms are kept on arrival, ahead of the queue.
+    expect(steps).toEqual(['keep', 'keep', ...one, ...one]);
   });
 
   it('cancelada depois da última chamada não salva', async () => {
@@ -93,7 +109,7 @@ describe('CvImportService.import', () => {
     await expect(service.import(cv, controller.signal)).rejects.toMatchObject({
       code: 'CANCELED',
     });
-    expect(steps).toEqual([]);
+    expect(steps).toEqual(['keep']);
     await service.import(cv, live());
     expect(steps).toContain('save');
   });
@@ -108,10 +124,11 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
 
   /** `during` changes the stored draft while the first pair call runs. */
   function setUpPairs(
-    during: (draft: ProfileDraft) => ProfileDraft | undefined,
+    during: (draft: ProfileDraft, terms: string[]) => ProfileDraft | undefined,
   ) {
     let stored: ProfileDraft | undefined = draftFromProfile(makeProfile());
     const inputs: string[] = [];
+    const terms = fakeTerms();
     const drafts = {
       read: async () => structuredClone(stored ?? emptyDraft()),
       save: async (next: ProfileDraft) => {
@@ -123,7 +140,9 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
       run: async (_: unknown, input: string) => {
         if (input.startsWith('<curriculo>')) return read;
         inputs.push(input);
-        if (inputs.length === 1) stored = during(structuredClone(stored!));
+        if (inputs.length === 1) {
+          stored = during(structuredClone(stored!), terms.stored);
+        }
         const id = /"id":"(pt\d+)","kind":"language","text":"Português"/.exec(
           input,
         )![1];
@@ -133,6 +152,7 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
     const service = new CvImportService(
       llm as unknown as LlmService,
       drafts as unknown as ProfileDraftService,
+      terms.service,
     );
     return { service, inputs };
   }
@@ -173,6 +193,24 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
       expect.objectContaining({ name: 'Espanhol' }),
       paired,
     ]);
+  });
+
+  it('lê os termos de novo ao pedir os pares de novo', async () => {
+    const { service, inputs } = setUpPairs((draft, terms) => {
+      terms.push('Espanhol');
+      draft.profile.languages.unshift({
+        name: 'Espanhol',
+        level: 'Básico',
+        translations: { en: { name: '', level: '' } },
+      });
+      return draft;
+    });
+
+    await service.import(english, live());
+
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]).not.toContain('Espanhol');
+    expect(inputs[1]).toContain('[OUTRO_1]');
   });
 
   it('não traz de volta o que foi descartado durante o pedido', async () => {

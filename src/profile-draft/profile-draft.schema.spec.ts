@@ -209,12 +209,3 @@ describe('draftIssues', () => {
     expect(draftIssues(draftFromProfile(makeProfile()).profile)).toEqual([]);
   });
 });
-
-describe('hiddenTerms', () => {
-  it('começa vazio e é obrigatório', () => {
-    expect(emptyDraft().hiddenTerms).toEqual([]);
-    expect(draftFromProfile(makeProfile()).hiddenTerms).toEqual([]);
-    const { hiddenTerms: _, ...without } = emptyDraft();
-    expect(ProfileDraftSchema.safeParse(without).success).toBe(false);
-  });
-});

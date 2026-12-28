@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { throwIfCanceled } from '../common/client-signal.js';
+import { HiddenTermsService } from '../hidden-terms/hidden-terms.service.js';
 import { LlmService } from '../llm/llm.service.js';
 import type {
   ProfileDraft,
@@ -25,7 +26,6 @@ import {
   HiddenSchema,
   hideAgain,
   hidePersonalData,
-  rememberTerms,
   restore,
   withIdentities,
   withTerms,
@@ -50,11 +50,13 @@ export class CvImportService {
   constructor(
     private readonly llm: LlmService,
     private readonly drafts: ProfileDraftService,
+    private readonly terms: HiddenTermsService,
   ) {}
 
   async read(pdf: Uint8Array): Promise<CvText> {
     const text = await readPdfText(pdf);
-    return { lang: detectLanguage(text), ...hidePersonalData(text) };
+    const hidden = hidePersonalData(text, await this.storedTerms());
+    return { lang: detectLanguage(text), ...hidden };
   }
 
   /**
@@ -62,26 +64,32 @@ export class CvImportService {
    * import saves over another.
    */
   import(cv: CvImport, signal: AbortSignal): Promise<ProfileDraftView> {
-    const turn = this.queue.then(() => {
+    const cleaned = cleanStrings(cv);
+    // Stored on arrival, so that no failure or cancel forgets them.
+    const kept = this.terms.add(ownTerms(cleaned.hidden));
+    // Awaited in its turn: failing before that must not go unhandled.
+    kept.catch(() => undefined);
+    const turn = this.queue.then(async () => {
+      await kept;
       throwIfCanceled(signal);
-      return this.importNow(cleanStrings(cv), signal);
+      return this.importNow(cleaned, signal);
     });
     this.queue = turn.catch(() => undefined);
     return turn;
   }
 
-  /** Nothing is written before the last step. */
+  /** Apart from the terms, nothing is written before the last step. */
   private async importNow(
     cv: CvImport,
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
-    const { profile, hiddenTerms } = await this.drafts.read();
+    const { profile } = await this.drafts.read();
     // The text may have been edited: it is hidden again before it leaves.
     const { text, hidden } = hideAgain(
       removeCurriculoTags(cv.text),
       withTerms(
         withIdentities(cv.hidden, cv.identity, profile.identity),
-        hiddenTerms,
+        await this.storedTerms(),
       ),
     );
     const answer = await this.llm.run(
@@ -96,7 +104,7 @@ export class CvImportService {
       identity: cv.identity,
       read: restore(cleanStrings(answer), hidden),
     };
-    return this.pairAndSave(read, hidden, cv.hidden, signal);
+    return this.pairAndSave(read, hidden, signal);
   }
 
   /**
@@ -107,7 +115,6 @@ export class CvImportService {
   private async pairAndSave(
     read: ReadCv,
     hidden: Hidden[],
-    received: Hidden[],
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
     let draft = await this.drafts.read();
@@ -117,11 +124,13 @@ export class CvImportService {
       draft = await this.drafts.read();
       if (isDeepStrictEqual(pairItems(draft, read), sent)) {
         throwIfCanceled(signal);
-        const merged = mergeCv(draft, read, pairs);
-        merged.hiddenTerms = rememberTerms(merged.hiddenTerms, received);
-        return this.drafts.save(merged);
+        return this.drafts.save(mergeCv(draft, read, pairs));
       }
     }
+  }
+
+  private async storedTerms(): Promise<string[]> {
+    return (await this.terms.list()).map(({ value }) => value);
   }
 
   /** Asks Claude which of the new texts translate ones the draft has. */
@@ -135,7 +144,7 @@ export class CvImportService {
     if (target.length === 0) return { pairs: [] };
     let known = withTerms(
       withIdentities(hidden, draft.profile.identity),
-      draft.hiddenTerms,
+      await this.storedTerms(),
     );
     // One list for all, so that a value keeps one placeholder across items.
     const hide = (item: PairItem) => {
@@ -150,4 +159,11 @@ export class CvImportService {
     });
     return this.llm.run(pairTranslationsTask, input, signal);
   }
+}
+
+/** What the owner asked to hide in this CV, written with the real text. */
+function ownTerms(hidden: Hidden[]): string[] {
+  return hidden
+    .filter(({ kind }) => kind === 'OUTRO')
+    .map(({ value }) => restore(value, hidden));
 }

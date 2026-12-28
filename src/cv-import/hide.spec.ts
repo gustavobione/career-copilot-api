@@ -1,7 +1,6 @@
 import {
   hideAgain,
   hidePersonalData,
-  rememberTerms,
   restore,
   withIdentities,
   withTerms,
@@ -544,20 +543,6 @@ describe('termos que o dono mandou ocultar', () => {
       other('Projeto Lua', 4),
     ]);
   });
-
-  it('rememberTerms guarda só os OUTRO, sem repetir grafias', () => {
-    const hidden = [
-      other('Acme\n  Secreta'),
-      other('ACME SECRETÁ', 2),
-      { placeholder: '[NOME_1]', value: 'Ana', kind: 'NOME' as const },
-      other(' Projeto\tLua ', 3),
-    ];
-
-    expect(rememberTerms(['projeto lua'], hidden)).toEqual([
-      'projeto lua',
-      'Acme Secreta',
-    ]);
-  });
 });
 
 describe('um termo com outro dado dentro ou em volta', () => {
@@ -694,5 +679,47 @@ describe('um termo com outro dado dentro ou em volta', () => {
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(result.text).not.toMatch(/Projeto|lua|Exemplo/i);
     expect(restore(result.text, result.hidden)).toBe(text);
+  });
+});
+
+describe('hidePersonalData com os termos guardados', () => {
+  const header = 'Ana Exemplo\nRecife - PE | acme.com/ana';
+
+  /** Also checks that the text shown is the one that would be sent. */
+  const hideWith = (text: string, ...terms: string[]) => {
+    const result = hidePersonalData(text, terms);
+    expect(restore(result.text, result.hidden)).toBe(text);
+    expect(hideAgain(result.text, result.hidden)).toEqual({
+      text: result.text,
+      hidden: result.hidden,
+    });
+    return result;
+  };
+
+  it('lista só os termos achados, com a grafia do texto', () => {
+    const text = `${header}\nFiz o ACME  Secretá.`;
+
+    const result = hideWith(text, 'Projeto Lua', 'Acme Secreta');
+
+    expect(result.text).toMatch(/Fiz o \[OUTRO_1\]\.$/);
+    expect(result.hidden.filter(({ kind }) => kind === 'OUTRO')).toEqual([
+      { placeholder: '[OUTRO_1]', value: 'ACME  Secretá', kind: 'OUTRO' },
+    ]);
+  });
+
+  it('sem termo no texto, o resultado é o mesmo', () => {
+    expect(hidePersonalData(CV, ['Projeto Lua'])).toEqual(hidePersonalData(CV));
+  });
+
+  it('o que o termo tomou continua escondido no resto e na identidade', () => {
+    const body = 'linha\n'.repeat(9);
+    const text = `${header}\n${body}Estive em Recife - PE e acme.com/ana.`;
+
+    const result = hideWith(text, 'PE | acme');
+
+    expect(result.text).toContain('[OUTRO_1]\n');
+    expect(result.text).not.toMatch(/Recife|acme/);
+    expect(result.identity).toEqual(hidePersonalData(text).identity);
+    expect(result.identity.location).toBe('Recife - PE');
   });
 });

@@ -9,6 +9,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
 import { CvImportService } from '../src/cv-import/cv-import.service.js';
 import { hideAgain } from '../src/cv-import/hide.js';
+import { HiddenTermsService } from '../src/hidden-terms/hidden-terms.service.js';
 import { draftFromProfile } from '../src/profile-draft/profile-draft.schema.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { Profile } from '../src/profile/profile.schema.js';
@@ -753,6 +754,13 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
 
     const SECRET = /acme\s+secreta/i;
 
+    const storedTerms = async (): Promise<string[]> =>
+      (await http().get('/hidden-terms').expect(200)).body.terms.map(
+        ({ value }: { value: string }) => value,
+      );
+
+    const REAL = 'Testei o app da Acme Secreta.';
+
     it.each([
       ['sem o termo', 'Tested the app.', []],
       [
@@ -766,7 +774,7 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       'o termo oculto não vai ao Claude num CV %s',
       async (_, text, hidden) => {
         const first = await importSecret();
-        expect(first.hiddenTerms).toEqual(['Acme Secreta']);
+        expect(await storedTerms()).toEqual(['Acme Secreta']);
         // The term is back in the draft's texts.
         expect(first.profile.experiences[0].bullets[0].text).toBe(
           'Testei o app da Acme Secreta.',
@@ -778,35 +786,134 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
         expect(calls).toHaveLength(3);
         for (const { input } of calls) expect(input).not.toMatch(SECRET);
         expect(calls[2].input).toContain('Testei o app da [OUTRO_');
-        expect(res.body.draft.hiddenTerms).toEqual(['Acme Secreta']);
+        expect(await storedTerms()).toEqual(['Acme Secreta']);
         expect(
           res.body.draft.profile.experiences[0].bullets[0].translations.en.text,
         ).toBe('Tested the app.');
       },
     );
 
-    it('PUT mantém os termos; publicar e descartar os apagam', async () => {
-      replies({ output: read() });
-      const body = typed('Fiz [OUTRO_1].', {
-        hidden: [secret('Acme Secreta')],
-      });
-      const draft = (await importCv(body).expect(201)).body.draft;
-
-      await http().put('/profile-draft').send(draft).expect(200);
-      expect((await storedDraft()).hiddenTerms).toEqual(['Acme Secreta']);
-
-      await http().delete('/profile-draft').expect(204);
-      await importCv(typed('Um.')).expect(201);
-      expect((await storedDraft()).hiddenTerms).toEqual([]);
-
-      const complete = draftFromProfile(makeProfile());
-      complete.hiddenTerms = ['Acme Secreta'];
+    it('o termo vale depois de publicar e refazer o rascunho do perfil', async () => {
+      await importSecret();
+      const complete = draftFromProfile(makeEnglishProfile());
+      complete.profile.experiences[0].bullets[0].text = REAL;
       await http().put('/profile-draft').send(complete).expect(200);
-      const published = await http().post('/profile-draft/publish').expect(200);
-      expect(published.body).toEqual(makeProfile());
+      await http().post('/profile-draft/publish').expect(200);
+      await http().post('/profile-draft').send({ from: 'PROFILE' }).expect(201);
+
+      const res = await importCv(englishText('Tested the app.')).expect(201);
+
+      const calls = prompts();
+      expect(calls).toHaveLength(3);
+      expect(calls[2].input).toContain('Testei o app da [OUTRO_');
+      expect(calls[2].input).not.toMatch(SECRET);
+      expect(res.body.draft.profile.experiences[0].bullets[0].text).toBe(REAL);
+    });
+
+    it('o termo vale depois de descartar e começar do zero', async () => {
+      await importSecret();
+      await http().delete('/profile-draft').expect(204);
+      replies({ output: read({ headline: 'Dev da [OUTRO_1]' }) });
+
+      const res = await importCv(typed('Testei o app da acme secreta.')).expect(
+        201,
+      );
+
+      expect(prompts().at(-1).input).not.toMatch(SECRET);
+      expect(prompts().at(-1).input).toContain('Testei o app da [OUTRO_');
+      expect(res.body.draft.profile.variants[0].headline).toMatch(SECRET);
+    });
+
+    const withSecret = () =>
+      typed('Fiz [OUTRO_1].', { hidden: [secret('Acme Secreta')] });
+
+    it('a importação que falha já guardou o termo', async () => {
+      replies(limit);
+
+      await importCv(withSecret()).expect(429);
+
+      expect(await storedTerms()).toEqual(['Acme Secreta']);
+    });
+
+    it('a importação cancelada já guardou o termo', async () => {
+      replies({ output: read(), delayMs: 60_000 });
+
+      const running = await hangable(withSecret());
+      await wait(() => expect(prompts()).toHaveLength(1));
+      running.hangUp();
+      await wait(() => expect(isAlive(prompts()[0].pid)).toBe(false));
+
+      expect(await storedTerms()).toEqual(['Acme Secreta']);
       await http().get('/profile-draft').expect(404);
-      await importCv(typed('Dois.')).expect(201);
-      expect((await storedDraft()).hiddenTerms).toEqual([]);
+    });
+
+    it('guarda o termo com o texto real, não com outra marca dentro', async () => {
+      const body = typed('Fiz o [OUTRO_1].', {
+        hidden: [
+          { placeholder: '[NOME_1]', value: 'Ana Exemplo', kind: 'NOME' },
+          secret('Projeto [NOME_1]'),
+        ],
+      });
+
+      await importCv(body).expect(201);
+
+      expect(await storedTerms()).toEqual(['Projeto Ana Exemplo']);
+    });
+
+    it('o PDF sai sem o termo guardado, até ele ser tirado', async () => {
+      const terms = app.get(HiddenTermsService);
+      await terms.add(['publiquei O APP', 'Projeto Lua']);
+
+      const hidden = await readPdf(pdf, 'QA.pdf');
+
+      expect(hidden.text).not.toContain('Publiquei o app');
+      expect(
+        hidden.hidden.filter((item: any) => item.kind === 'OUTRO'),
+      ).toEqual([
+        {
+          placeholder: '[OUTRO_1]',
+          value: 'Publiquei o app',
+          kind: 'OUTRO',
+        },
+      ]);
+
+      const [first] = await terms.list();
+      await http().delete(`/hidden-terms/${first.id}`).expect(204);
+
+      expect((await readPdf(pdf, 'QA.pdf')).text).toContain('Publiquei o app');
+    });
+
+    it('se guardar o termo falha, o log não leva o valor', async () => {
+      const logged: unknown[] = [];
+      for (const level of ['log', 'warn', 'error'] as const) {
+        vi.spyOn(Logger.prototype, level).mockImplementation((...args) => {
+          logged.push(...args);
+        });
+      }
+      const prisma = app.get(PrismaService);
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE "HiddenTerm" ADD CONSTRAINT "no_write" CHECK (false)',
+      );
+      try {
+        const res = await importCv(withSecret()).expect(500);
+
+        expect(res.body.error.code).toBe('INTERNAL');
+        expect(inspect(logged, { depth: 10 })).not.toMatch(/acme|secreta/i);
+        expect(logged.length).toBeGreaterThan(0);
+        expect(entries()).toEqual([]);
+      } finally {
+        await prisma.$executeRawUnsafe(
+          'ALTER TABLE "HiddenTerm" DROP CONSTRAINT "no_write"',
+        );
+      }
+    });
+
+    it('o rascunho não aceita mais os termos', async () => {
+      const draft = { ...draftFromProfile(makeProfile()), hiddenTerms: [] };
+
+      const res = await http().put('/profile-draft').send(draft).expect(400);
+
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
 
     it('um texto com acentos combinados esconde o domínio inteiro', async () => {
@@ -854,9 +961,9 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
         '504',
         'default',
       ]);
-      expect(res.body.components.schemas.ProfileDraft.required).toContain(
-        'hiddenTerms',
-      );
+      expect(
+        res.body.components.schemas.ProfileDraft.properties,
+      ).not.toHaveProperty('hiddenTerms');
       expect(res.body.components.schemas.CvImport.required).toEqual([
         'fileName',
         'lang',

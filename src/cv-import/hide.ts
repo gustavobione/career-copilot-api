@@ -51,7 +51,10 @@ export type HiddenKind = z.infer<typeof HiddenKindSchema>;
 export type Hidden = z.infer<typeof HiddenSchema>;
 export type FoundIdentity = z.infer<typeof FoundIdentitySchema>;
 
-export function hidePersonalData(text: string): {
+export function hidePersonalData(
+  text: string,
+  terms: string[] = [],
+): {
   text: string;
   hidden: Hidden[];
   identity: FoundIdentity;
@@ -76,10 +79,17 @@ export function hidePersonalData(text: string): {
   };
   const links = [...new Set(valuesOf(spans, 'LINK').map(({ value }) => value))];
   const firstPass = replace(spans, []);
+  // A second pass hides what was found once wherever else it is written, so
+  // the text shown is the text `hideAgain` will send.
+  let result = hideAgain(firstPass.text, firstPass.hidden);
+  if (terms.length > 0) {
+    // Over the original text again: a term may take in what the passes above
+    // hid, and those values stay known.
+    const withTermsToo = hideAgain(text, result.hidden, terms);
+    result = hideAgain(withTermsToo.text, withTermsToo.hidden);
+  }
   return {
-    // A second pass hides what was found once wherever else it is written, so
-    // the text shown is the text `hideAgain` will send.
-    ...hideAgain(firstPass.text, firstPass.hidden),
+    ...result,
     identity: {
       name,
       location: first('LOCAL'),
@@ -92,11 +102,13 @@ export function hidePersonalData(text: string): {
 
 /**
  * Hides, in a text edited after `hidePersonalData`, the values already known
- * and the new contacts, documents and addresses. Numbering goes on.
+ * and the new contacts, documents and addresses. Numbering goes on. `terms` are
+ * hidden too, but listed only when found.
  */
 export function hideAgain(
   text: string,
   hidden: Hidden[],
+  terms: string[] = [],
 ): { text: string; hidden: Hidden[] } {
   const spans = new Spans(text);
   addContacts(spans, endOfHeader(text));
@@ -111,10 +123,10 @@ export function hideAgain(
     hidden.filter(({ kind }) => kind === 'NOME').map(({ value }) => value),
   );
   // Last, so that a term meets everything else found.
-  addTerms(
-    spans,
-    hidden.filter(({ kind }) => kind === 'OUTRO').map(({ value }) => value),
-  );
+  addTerms(spans, [
+    ...terms,
+    ...hidden.filter(({ kind }) => kind === 'OUTRO').map(({ value }) => value),
+  ]);
   return replace(spans, hidden);
 }
 
@@ -163,20 +175,6 @@ export function withIdentities(
 export function withTerms(hidden: Hidden[], terms: string[]): Hidden[] {
   const list = [...hidden];
   for (const term of terms) addKnown(list, 'OUTRO', term);
-  return list;
-}
-
-/** The terms plus those this list brings, one per spelling. */
-export function rememberTerms(terms: string[], hidden: Hidden[]): string[] {
-  const key = (term: string) => fold(term).text;
-  const known = new Set(terms.map(key));
-  const list = [...terms];
-  for (const { kind, value } of hidden) {
-    const term = value.trim().replace(/\s+/g, ' ');
-    if (kind !== 'OUTRO' || !term || known.has(key(term))) continue;
-    known.add(key(term));
-    list.push(term);
-  }
   return list;
 }
 
