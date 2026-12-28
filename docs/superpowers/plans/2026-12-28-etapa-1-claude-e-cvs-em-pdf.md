@@ -154,14 +154,16 @@ type ProfileDraftView = { draft: ProfileDraft; issues: ApiErrorIssue[] };
 function emptyDraft(): ProfileDraft;
 function draftFromProfile(profile: Profile): ProfileDraft;
 function toProfileInput(draft: DraftProfile): unknown;     // tira opcionais vazios; nunca tira nem reordena itens de lista
-function draftIssues(draft: DraftProfile): ApiErrorIssue[]; // ProfileSchema sobre toProfileInput
+function draftIssues(draft: DraftProfile): ApiErrorIssue[]; // ProfileSchema sobre toProfileInput + traduções que faltam
 class ProfileDraftService { get(); start(from: 'EMPTY' | 'PROFILE'); save(draft); discard(); publish(): Promise<Profile>; }
 ```
 `DraftProfile`: todos os campos sempre presentes. Texto, data e enum que faltam = `''`; `end: null` = atual; salário que falta = `null`; `translations: { en: { … } }` sempre presente com `''`. `itemId` das notas: id do item, `skill:<nome>`, `language:<nome>` ou `identity`.
 
 Rotas: `GET /profile-draft` (404 sem rascunho), `POST /profile-draft` `{ from }` (201, substitui o anterior), `PUT /profile-draft` (`ProfileDraft`), `DELETE /profile-draft` (204), `POST /profile-draft/publish` (200 `Profile`; 400 com `issues`; ao dar certo apaga o rascunho na mesma transação). As três primeiras devolvem `ProfileDraftView`.
 
-- [ ] **Step 1: Testes que falham:** `toProfileInput(draftFromProfile(p))` valida e é igual a `p` para o perfil de exemplo; rascunho vazio lista as pendências de identidade; o caminho da pendência aponta para o mesmo índice do rascunho; `level: ''` gera pendência em `skills.0.level`; ano sem mês (`2024`) gera pendência; publicar incompleto → 400 e perfil antigo intacto; publicar completo → perfil trocado e rascunho apagado; `start PROFILE` sem perfil → 404; componentes `ProfileDraft` e `ProfileDraftView` em `/docs-json`.
+Traduções que faltam também são pendências, porque sem elas o PDF daquela versão não sai: para cada variante que não é `pt-BR`, os mesmos campos que `resume-html.ts` exige (cargo e textos das experiências com item marcado, descrição e textos dos projetos com item marcado, curso de toda formação, nome e nível de todo idioma). Caminho no rascunho (`education.0.translations.en.course`), mensagem `Falta o texto em inglês, usado no CV "<nome da variante>".`, uma por campo.
+
+- [ ] **Step 1: Testes que falham:** rascunho sem pendência → `renderResumeHtml` funciona em todas as variantes; tirar cada tradução exigida gera a pendência no caminho certo; `toProfileInput(draftFromProfile(p))` valida e é igual a `p` para o perfil de exemplo; rascunho vazio lista as pendências de identidade; o caminho da pendência aponta para o mesmo índice do rascunho; `level: ''` gera pendência em `skills.0.level`; ano sem mês (`2024`) gera pendência; publicar incompleto → 400 e perfil antigo intacto; publicar completo → perfil trocado e rascunho apagado; `start PROFILE` sem perfil → 404; componentes `ProfileDraft` e `ProfileDraftView` em `/docs-json`.
 - [ ] **Step 2–4:** FAIL → implementar → PASS (testes, e2e, lint, tipos).
 - [ ] **Step 5:** Commit: `feat: guarda o rascunho do perfil no banco`.
 
@@ -222,7 +224,7 @@ Regras: `hideAgain` no texto recebido (a lista devolvida por ele é a que `resto
 
 Comportamento, em `/perfil/importar`:
 1. **Escolher:** vários PDFs. Mostra se o Claude está conectado; sem conexão, o motivo e o botão "Tentar de novo". Já existe perfil: escolher "Começar do zero" (marcado) ou "Juntar ao perfil atual". Já existe rascunho: avisa que ele será substituído e oferece "Continuar a revisão".
-2. **Conferir:** por arquivo, nome, idioma detectado (trocável) e o texto editável que vai sair, com as marcas. Campo "Ocultar também" troca um termo por `[OUTRO_n]` em todos os arquivos. Lista do que foi ocultado. Arquivo com erro mostra o motivo e não impede os outros. Botão "Enviar N CVs ao Claude", com a frase "Seu nome, contatos e links não são enviados.".
+2. **Conferir:** por arquivo, nome, idioma detectado (trocável) e o texto editável que vai sair, com as marcas. Campo "Ocultar também" troca um termo por `[OUTRO_n]` em todos os arquivos. Lista do que foi ocultado, com "Nome encontrado: …" em destaque, ou um aviso para usar "Ocultar também" quando nenhum nome foi achado. Arquivo com erro mostra o motivo e não impede os outros. Botão "Enviar N CVs ao Claude", com a frase "Seu nome, contatos e links não são enviados.".
 3. **Organizar:** um por vez, português primeiro, com situação por arquivo (na fila, organizando, pronto, erro) anunciada para leitores de tela e botão "Cancelar". Limite ou perda de conexão para a fila e deixa "Tentar os que faltam"; erro de um arquivo segue para o próximo. No fim, "Revisar o perfil" leva a `/perfil/editar`.
 
 - [ ] **Step 1: Testes que falham:** fluxo feliz com dois arquivos (português enviado antes do inglês, mesmo escolhido depois); "Ocultar também" muda o texto enviado e a lista `hidden`; arquivo com erro 422 mostra a mensagem e o outro segue; limite no segundo arquivo para a fila e "Tentar os que faltam" envia só os pendentes; cancelar aborta a chamada; sem Claude o envio fica desativado com o motivo; nada é enviado antes do clique.
