@@ -145,4 +145,27 @@ describe('Profile (e2e)', () => {
     expect(res.headers['content-disposition']).toBeUndefined();
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('GET /docs-json descreve o perfil e as rotas', async () => {
+    const { body } = await http().get('/docs-json').expect(200);
+    const ref = { $ref: '#/components/schemas/Profile' };
+    const json = (content: { content: Record<string, { schema: unknown }> }) =>
+      content.content['application/json'].schema;
+
+    expect(body.components.schemas.Profile.properties.identity).toBeDefined();
+    const { get, put } = body.paths['/profile'];
+    const post = body.paths['/profile/import'].post;
+    expect(json(get.responses['200'])).toEqual(ref);
+    expect(json(put.responses['200'])).toEqual(ref);
+    expect(json(put.requestBody)).toEqual(ref);
+    expect(json(post.responses['201'])).toEqual(ref);
+    expect(json(post.requestBody)).toMatchObject({
+      type: 'object',
+      properties: { yaml: { type: 'string' } },
+      required: ['yaml'],
+    });
+    expect(
+      body.paths['/profile/export'].get.responses['200'].content,
+    ).toEqual({ 'text/yaml': { schema: { type: 'string' } } });
+  });
 });
