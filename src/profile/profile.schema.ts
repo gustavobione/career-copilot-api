@@ -120,7 +120,22 @@ export const ProfileSchema = z
       });
     }
 
-    const skillNames = new Set(profile.skills.map((skill) => skill.name));
+    // Reports each occurrence after the first one.
+    const checkRepeated = (
+      values: string[],
+      path: (index: number) => (string | number)[],
+      label: string,
+    ) =>
+      values.forEach((value, i) => {
+        if (values.indexOf(value) < i) {
+          report(path(i), `${label}: "${value}".`);
+        }
+      });
+
+    const names = profile.skills.map((skill) => skill.name);
+    checkRepeated(names, (i) => ['skills', i, 'name'], 'Skill repetida');
+
+    const skillNames = new Set(names);
     const checkSkills = (names: string[], path: (string | number)[]) =>
       names.forEach((name, i) => {
         if (!skillNames.has(name)) {
@@ -153,6 +168,16 @@ export const ProfileSchema = z
         }
       });
       checkSkills(variant.skillNames, ['variants', i, 'skillNames']);
+      checkRepeated(
+        variant.bulletIds,
+        (j) => ['variants', i, 'bulletIds', j],
+        'Bullet repetido na variante',
+      );
+      checkRepeated(
+        variant.skillNames,
+        (j) => ['variants', i, 'skillNames', j],
+        'Skill repetida na variante',
+      );
     });
 
     for (const list of ['experiences', 'education'] as const) {

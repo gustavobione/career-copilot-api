@@ -131,6 +131,36 @@ describe('validateProfile', () => {
     ]);
   });
 
+  it('rejeita bullet repetido na variante', () => {
+    const profile = makeProfile();
+    profile.variants[0].bulletIds.push('acme-1');
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'variants.0.bulletIds.2',
+        message: 'Bullet repetido na variante: "acme-1".',
+      },
+    ]);
+  });
+
+  it('rejeita skill repetida na variante', () => {
+    const profile = makeProfile();
+    profile.variants[0].skillNames.push('Cypress');
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'variants.0.skillNames.1',
+        message: 'Skill repetida na variante: "Cypress".',
+      },
+    ]);
+  });
+
+  it('rejeita nome de skill repetido em skills', () => {
+    const profile = makeProfile();
+    profile.skills.push({ ...profile.skills[0] });
+    expect(errorOf(profile).issues).toEqual([
+      { path: 'skills.2.name', message: 'Skill repetida: "Cypress".' },
+    ]);
+  });
+
   it('rejeita end antes de start', () => {
     const profile = makeProfile();
     profile.experiences[1].end = '2022-02';
