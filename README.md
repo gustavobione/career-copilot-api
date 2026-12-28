@@ -6,7 +6,7 @@ Estou construindo esta ferramenta para organizar a minha busca por vagas e freel
 Hoje ela guarda o meu perfil profissional e gera o CV em PDF a partir dele.
 O plano é que ela também compare vagas com o perfil e acompanhe as candidaturas.
 
-Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-web) (as telas ainda estão em construção)
+Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-web) (as telas de Perfil e CVs estão prontas; as outras ainda estão em construção)
 
 ## O que já funciona
 
@@ -58,7 +58,7 @@ Testes: `npm test` (unitários) e `npm run test:e2e` (precisam do Postgres no ar
 ## Roadmap
 
 - [x] M0: base da API (banco, formato de erro, dados fictícios e CI)
-- [ ] M1: perfil-mestre e CV em PDF (em andamento, faltam as telas)
+- [ ] M1: perfil-mestre e CV em PDF (em andamento: as telas de Perfil e CVs já estão prontas)
 - [ ] M2: colar uma vaga e ver nota de aderência e lacunas
 - [ ] M3: candidaturas, funil e follow-ups
 - [ ] M4: CV adaptado, carta e proposta de freela
