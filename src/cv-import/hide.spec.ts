@@ -559,3 +559,140 @@ describe('termos que o dono mandou ocultar', () => {
     ]);
   });
 });
+
+describe('um termo com outro dado dentro ou em volta', () => {
+  const item = (kind: 'NOME' | 'OUTRO', value: string, n = 1) => ({
+    placeholder: `[${kind}_${n}]`,
+    value,
+    kind,
+  });
+  const owner = item('NOME', 'Ana Exemplo');
+
+  /** Hides the terms and checks the round trip and that twice is the same. */
+  const hideTerms = (text: string, ...terms: string[]) => {
+    const known = [
+      owner,
+      ...terms.map((term, i) => item('OUTRO', term, i + 1)),
+    ];
+    const result = hideAgain(text, known);
+    expect(restore(result.text, result.hidden)).toBe(restore(text, known));
+    expect(hideAgain(result.text, result.hidden)).toEqual(result);
+    /** The text with what each new placeholder stands for. */
+    const shown = result.text.replace(/\[([A-Z]+)_\d+\]/g, (found, kind) => {
+      const value = result.hidden.find((h) => h.placeholder === found)?.value;
+      return value === undefined ? found : `{${kind}:${value}}`;
+    });
+    return { ...result, shown };
+  };
+
+  it.each([
+    [
+      'com um link dentro',
+      'O Projeto acme.com/app saiu.',
+      ['Projeto acme'],
+      'O {OUTRO:Projeto acme.com/app} saiu.',
+    ],
+    [
+      'com o sobrenome do dono',
+      'Trabalhei no Grupo Exemplo.',
+      ['Grupo Exemplo'],
+      'Trabalhei no {OUTRO:Grupo Exemplo}.',
+    ],
+    [
+      'em parte sobre o nome',
+      'A Ana Exemplo Consultoria cresceu.',
+      ['exemplo consultoria'],
+      'A {OUTRO:Ana Exemplo Consultoria} cresceu.',
+    ],
+    [
+      'dentro de um e-mail',
+      'Escreva para ana@acme.com hoje.',
+      ['acme'],
+      'Escreva para {EMAIL:ana@acme.com} hoje.',
+    ],
+    ['dentro do nome', 'Sou Ana Exemplo.', ['Ana'], 'Sou {NOME:Ana Exemplo}.'],
+    [
+      'sobre outro termo',
+      'Fiz o Acme Secreta Lua ontem.',
+      ['Acme Secreta', 'Secreta Lua'],
+      'Fiz o {OUTRO:Acme Secreta Lua} ontem.',
+    ],
+    [
+      'entre dois dados',
+      'Fale: ana@example.com e site.com/x.',
+      ['com e site'],
+      'Fale: {OUTRO:ana@example.com e site.com/x}.',
+    ],
+    [
+      'em parte sobre um endereço',
+      'Sede na Rua Nova, 1 | centro',
+      ['na rua'],
+      'Sede {OUTRO:na Rua Nova, 1} | centro',
+    ],
+    [
+      'quebrado em linhas sobre um link',
+      'Projeto\nacme.com',
+      ['Projeto acme'],
+      '{OUTRO:Projeto\nacme.com}',
+    ],
+    [
+      'ao lado de marcas já escritas',
+      'Projeto [NOME_1] Lua [LINK_1]Lua',
+      ['Projeto', 'Lua'],
+      '{OUTRO:Projeto} {NOME:Ana Exemplo} {OUTRO:Lua} [LINK_1]{OUTRO:Lua}',
+    ],
+    [
+      'que só está no miolo de uma marca',
+      'Modelo [NOME_1] e [EMAIL_9].',
+      ['NOME', 'EMAIL_9'],
+      'Modelo {NOME:Ana Exemplo} e [EMAIL_9].',
+    ],
+    [
+      'que atravessaria uma marca',
+      'Modelo [EMAIL_9] novo.',
+      ['Modelo [EMAIL_9]'],
+      'Modelo [EMAIL_9] novo.',
+    ],
+  ])('um termo %s', (_, text, terms, shown) => {
+    expect(hideTerms(text, ...terms).shown).toBe(shown);
+  });
+
+  it('a ordem dos termos não muda o que sai', () => {
+    const text = 'O Projeto acme.com do Grupo Exemplo Lua.';
+    const terms = ['Projeto acme', 'Grupo Exemplo', 'Exemplo Lua', 'acme'];
+
+    const forward = hideTerms(text, ...terms).shown;
+
+    expect(hideTerms(text, ...[...terms].reverse()).shown).toBe(forward);
+    expect(forward).toBe(
+      'O {OUTRO:Projeto acme.com} do {OUTRO:Grupo Exemplo Lua}.',
+    );
+  });
+
+  it('o que ficou dentro do termo continua conhecido', () => {
+    const { hidden } = hideTerms('Projeto acme.com', 'Projeto acme');
+
+    expect(hidden.map(({ value }) => value)).toEqual([
+      'Ana Exemplo',
+      'Projeto acme',
+      'Projeto acme.com',
+    ]);
+  });
+
+  it('é linear com 50 termos em 60 mil caracteres', () => {
+    const terms = Array.from({ length: 49 }, (_, i) => `Projeto p${i}`);
+    const line = 'Projeto p1.com e Projeto p2 Lua Lua de Grupo Exemplo.\n';
+    const text = `${line.repeat(600)}${'lua '.repeat(7_000)}`;
+    expect(text.length).toBeGreaterThan(60_000);
+    const known = [...terms, 'lua lua'].map((term, i) =>
+      item('OUTRO', term, i + 1),
+    );
+    const started = Date.now();
+
+    const result = hideAgain(text, [owner, ...known]);
+
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(result.text).not.toMatch(/Projeto|lua|Exemplo/i);
+    expect(restore(result.text, result.hidden)).toBe(text);
+  });
+});

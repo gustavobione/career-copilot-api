@@ -5,7 +5,7 @@ export type Span = { start: number; end: number; kind: HiddenKind };
 
 /** The parts of a text already spoken for, so that no two values overlap. */
 export class Spans {
-  readonly found: Span[] = [];
+  found: Span[] = [];
   private readonly taken: Uint8Array;
 
   constructor(readonly text: string) {
@@ -36,6 +36,42 @@ export class Spans {
       ];
       this.add(kind, start, end);
     }
+  }
+
+  /**
+   * Makes each range that is not inside one span take the place of the spans it
+   * touches, as one `OUTRO` from the first start to the last end. A range on a
+   * placeholder is left out. All at once, so that their order does not matter.
+   */
+  cover(ranges: [number, number][]): void {
+    // What holds each position: a span, a placeholder (-1) or nothing.
+    const owner = new Int32Array(this.text.length);
+    for (const match of this.text.matchAll(PLACEHOLDER)) {
+      owner.fill(-1, match.index, match.index + match[0].length);
+    }
+    this.found.forEach(({ start, end }, i) => owner.fill(i + 1, start, end));
+
+    const added: Span[] = ranges
+      .filter(([start, end]) => {
+        const inOneSpan = owner[start] > 0 && owner[start] === owner[end - 1];
+        return !inOneSpan && !owner.subarray(start, end).includes(-1);
+      })
+      .map(([start, end]) => ({ start, end, kind: 'OUTRO' }));
+    const merged: Span[] = [];
+    for (const span of [...this.found, ...added].sort(
+      (a, b) => a.start - b.start,
+    )) {
+      const last = merged.at(-1);
+      if (last && span.start < last.end) {
+        // Spans do not overlap each other, so one of these is a new range.
+        last.end = Math.max(last.end, span.end);
+        last.kind = 'OUTRO';
+      } else {
+        merged.push({ ...span });
+      }
+    }
+    for (const { start, end } of merged) this.taken.fill(1, start, end);
+    this.found = merged;
   }
 
   /** The first taken position at or after `start`, or `end`. */

@@ -19,7 +19,7 @@ import {
   PHONE,
   PLACEHOLDER,
 } from './hide-patterns.js';
-import { escape, fold, occurrences, Spans, wordsIn } from './spans.js';
+import { escape, fold, occurrences, Spans, termKey, wordsIn } from './spans.js';
 
 const HiddenKindSchema = z.enum([
   'NOME',
@@ -101,7 +101,7 @@ export function hideAgain(
   const spans = new Spans(text);
   addContacts(spans, endOfHeader(text));
   addValues(spans, [
-    ...hidden.filter(({ kind }) => kind !== 'NOME'),
+    ...hidden.filter(({ kind }) => kind !== 'NOME' && kind !== 'OUTRO'),
     ...valuesOf(spans, 'LINK'),
   ]);
   addNumbers(spans);
@@ -109,6 +109,11 @@ export function hideAgain(
   addNames(
     spans,
     hidden.filter(({ kind }) => kind === 'NOME').map(({ value }) => value),
+  );
+  // Last, so that a term meets everything else found.
+  addTerms(
+    spans,
+    hidden.filter(({ kind }) => kind === 'OUTRO').map(({ value }) => value),
   );
   return replace(spans, hidden);
 }
@@ -244,7 +249,6 @@ const ANY_SPELLING = new Set<HiddenKind>([
   'ENDERECO',
   'EMAIL',
   'LINK',
-  'OUTRO',
 ]);
 
 /** Every other occurrence of these values, longest first. */
@@ -252,36 +256,23 @@ function addValues(
   spans: Spans,
   values: { value: string; kind: HiddenKind }[],
 ): void {
-  const wordCharacter = /[\p{L}\p{N}]/u;
-  const cuts = (a = '', b = '') =>
-    wordCharacter.test(a) && wordCharacter.test(b);
   const exact = { text: spans.text, starts: undefined };
   let folded: ReturnType<typeof fold> | undefined;
   // One search for each thing to find, however often it was found.
   const searches = new Map(
     values.map(({ value, kind }) => {
       const loose = ANY_SPELLING.has(kind);
-      // The owner's own terms are also found broken across lines.
-      const spaced = kind === 'OUTRO';
-      let needle = loose ? fold(value).text : value;
-      if (spaced) needle = needle.trim().replace(/\s+/g, ' ');
-      return [`${spaced} ${loose} ${needle}`, { needle, kind, loose, spaced }];
+      const needle = loose ? fold(value).text : value;
+      return [`${loose} ${needle}`, { needle, kind, loose }];
     }),
   );
-  for (const { needle, kind, loose, spaced } of [...searches.values()].sort(
+  for (const { needle, kind, loose } of [...searches.values()].sort(
     (a, b) => b.needle.length - a.needle.length,
   )) {
     if (!needle) continue;
     const { text, starts } = loose ? (folded ??= fold(spans.text)) : exact;
-    const found = spaced ? wordsIn(text, needle) : occurrences(text, needle);
-    for (const [start, end] of found) {
-      // Not a piece of a longer word or number.
-      if (
-        cuts(text[start - 1], text[start]) ||
-        cuts(text[end - 1], text[end])
-      ) {
-        continue;
-      }
+    for (const [start, end] of occurrences(text, needle)) {
+      if (cutsWord(text, start, end)) continue;
       spans.add(
         kind,
         starts ? starts[start] : start,
@@ -289,6 +280,32 @@ function addValues(
       );
     }
   }
+}
+
+/**
+ * The terms the owner asked to hide: whole words in any spelling, also broken
+ * across lines.
+ */
+function addTerms(spans: Spans, terms: string[]): void {
+  if (terms.length === 0) return;
+  const { text, starts } = fold(spans.text);
+  const ranges: [number, number][] = [];
+  for (const needle of new Set(terms.map(termKey))) {
+    if (!needle) continue;
+    for (const [start, end] of wordsIn(text, needle)) {
+      if (cutsWord(text, start, end)) continue;
+      ranges.push([starts[start], starts[end] ?? spans.text.length]);
+    }
+  }
+  spans.cover(ranges);
+}
+
+/** Whether the range is a piece of a longer word or number. */
+function cutsWord(text: string, start: number, end: number): boolean {
+  const wordCharacter = /[\p{L}\p{N}]/u;
+  const cuts = (a = '', b = '') =>
+    wordCharacter.test(a) && wordCharacter.test(b);
+  return cuts(text[start - 1], text[start]) || cuts(text[end - 1], text[end]);
 }
 
 /**
