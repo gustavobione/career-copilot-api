@@ -191,6 +191,10 @@ idioma**, começando com `pt-BR` e `en` (28/12/2026): o perfil é escrito em por
 ## 9. Questões abertas
 
 - Quais APIs/RSS públicas entram no M5: decidir após conferir os termos de cada uma.
+- **Upload do CV em PDF (pedido do dono em 28/12/2026, para depois):** uma tela onde o dono envia o próprio PDF e os dados vão
+  direto para o banco local, nunca para os repositórios. O dono revisa o resultado antes de salvar. A definir quando entrar:
+  o marco, se o PDF original também fica guardado e como o texto vira perfil. Organizar o texto com o LLM exige enviá-lo à API
+  do Claude; nesse caso, tirar antes nome, e-mail, telefone e documentos, e pedir a confirmação do dono.
 
 ## 10. Deixado para o construtor
 
