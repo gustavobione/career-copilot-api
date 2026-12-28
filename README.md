@@ -57,7 +57,7 @@ Testes: `npm test` (unitários) e `npm run test:e2e` (precisam do Postgres no ar
 
 ## Roadmap
 
-- [x] M0: base do projeto (API, web, banco e CI)
+- [x] M0: base da API (banco, formato de erro, dados fictícios e CI)
 - [ ] M1: perfil-mestre e CV em PDF (em andamento, faltam as telas)
 - [ ] M2: colar uma vaga e ver nota de aderência e lacunas
 - [ ] M3: candidaturas, funil e follow-ups
