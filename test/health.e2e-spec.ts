@@ -35,4 +35,13 @@ describe('Health (e2e)', () => {
       'http://localhost:3000',
     );
   });
+
+  it('does not allow a foreign origin', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/health')
+      .set('Origin', 'https://evil.example');
+    const allowed = res.headers['access-control-allow-origin'];
+    expect(allowed).not.toBe('https://evil.example');
+    expect(allowed).not.toBe('*');
+  });
 });
