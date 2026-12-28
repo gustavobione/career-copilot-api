@@ -24,7 +24,7 @@
 - Não parar nem usar os servidores do dono (3000 e 3001), nem gravar no banco `career_copilot`. Conferência manual: portas 3901/3777 e banco `career_copilot_test`.
 - Não rodar `build` nas pastas dos repositórios (`dist/` e `.next/` em uso).
 - Web: ler `node_modules/next/dist/docs/` antes de usar API do Next; cores só pelos nomes do tema; toda tela em claro e escuro, por teclado, com carregando, vazio e erro.
-- Formato de erro da API: `{ error: { code, message, issues? } }`. Códigos novos: `LLM_UNAVAILABLE` (503), `LLM_LIMIT` (429), `LLM_FAILED` (502; 504 no tempo esgotado), `PDF_UNREADABLE` (422), `CANCELED` (499).
+- Formato de erro da API: `{ error: { code, message, issues? } }`. Códigos novos: `LLM_UNAVAILABLE` (503), `LLM_LIMIT` (429), `LLM_FAILED` (502; 504 no tempo esgotado), `PDF_UNREADABLE` (422), `CANCELED` (499); a Task 1 cria os cinco. 413 e 415 usam `VALIDATION_ERROR`, como hoje.
 
 ## Review Focus
 
@@ -70,7 +70,7 @@ src/components/profile-editor/       draft-state.ts, field.tsx e uma seção por
 
 **Files:**
 - Create: `src/llm/claude-cli.ts`, `src/llm/prompt.ts`, `src/llm/llm.controller.ts`, `test/fixtures/fake-claude.mjs`, `src/llm/claude-cli.spec.ts`, `src/llm/llm.service.spec.ts`, `test/llm.e2e-spec.ts`
-- Modify: `src/llm/llm.service.ts`, `src/llm/llm.module.ts`, `src/common/api-error.ts`, `.env.example`, `CLAUDE.md`/`AGENTS.md` (linha do LLM)
+- Modify: `src/llm/llm.service.ts`, `src/llm/llm.module.ts`, `src/common/api-error.ts`, `src/openapi.ts`, `.env.example`, `CLAUDE.md`/`AGENTS.md` (linha do LLM)
 
 **Interfaces — Produces:**
 ```ts
@@ -86,7 +86,7 @@ class LlmService { status(): Promise<LlmStatus>; run<S extends z.ZodType>(task: 
 
 Regras:
 - Ordem de busca: `CLAUDE_PATH` → `claude.exe` (Windows) ou `claude` no PATH → `~/.local/bin` → `~/.vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude[.exe]`, a maior versão por número (2.1.358 > 2.1.99). `.js`/`.mjs` roda com `process.execPath`.
-- Argumentos: `-p --model <CLAUDE_MODEL_READ ou sonnet> --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence --output-format json --json-schema <z.toJSONSchema> --system-prompt <corpo do prompt>`. Entrada por stdin, `shell: false`, `windowsHide: true`, pasta temporária vazia criada pelo serviço e apagada ao desligar.
+- Argumentos: `-p --model <CLAUDE_MODEL_READ ou sonnet> --effort low --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence --output-format json --json-schema <z.toJSONSchema> --system-prompt <corpo do prompt>`. Entrada por stdin, `shell: false`, `windowsHide: true`, pasta temporária vazia criada pelo serviço e apagada ao desligar.
 - `status()` roda antes de cada `run`. Sem login o comando sai com código 1 e JSON `loggedIn: false`; não é erro.
 - Fila de um por vez. Cancelar na fila não abre processo; cancelar rodando mata o processo. Tempo máximo de 120 s por tentativa.
 - Falha: o JSON traz `is_error: true` com `subtype: "success"`; decidir por `is_error`, código de saída e `result`. `/hit your .*limit|usage limit/i` ou `api_error_status` 429 → `LLM_LIMIT` com o texto original no fim da mensagem (ele diz a hora em que volta). `/log ?in|authenticat/i` → `LLM_UNAVAILABLE`. `structured_output` ausente, `error_max_structured_output_retries` ou recusado pelo Zod → uma nova tentativa, depois `LLM_FAILED`. Limite e login não têm nova tentativa.
@@ -149,6 +149,7 @@ type ProfileDraft = {
   notes: { id: string; itemId: string; field: string; message: string }[];
   files: { name: string; lang: Language; variantId: string }[];
 };
+// os dois schemas são exportados: ProfileDraftSchema (rascunho) e DraftProfileSchema (só o profile)
 type ProfileDraftView = { draft: ProfileDraft; issues: ApiErrorIssue[] };
 function emptyDraft(): ProfileDraft;
 function draftFromProfile(profile: Profile): ProfileDraft;
@@ -214,10 +215,10 @@ Regras: `hideAgain` no texto recebido e em tudo que vai para `pair-translations`
 ### Task 6: Web — tela de importar CVs
 
 **Files:**
-- Create: `src/lib/api/browser.ts` (+ spec), `src/app/perfil/importar/{page.tsx,cv-import.tsx,cv-import.spec.tsx}`
-- Modify: `src/lib/api/schema.d.ts` (gerado a partir da porta 3901)
+- Create: `src/lib/api/result.ts` (`ApiResult` e `toResult`, tirados de `client.ts`), `src/lib/api/browser.ts` (+ spec), `src/app/perfil/importar/{page.tsx,cv-import.tsx,cv-import.spec.tsx}`
+- Modify: `src/lib/api/client.ts` (passa a usar `result.ts`), `src/lib/api/schema.d.ts` (`npx openapi-typescript http://127.0.0.1:3901/docs-json -o src/lib/api/schema.d.ts`)
 
-**Interfaces — Produces** (`browser.ts`, todas devolvem `ApiResult<T>` de `client.ts`, aceitam `signal` e tratam falha de rede como `offline`): `getLlmStatus()`, `readCvPdf(file: File)`, `importCv(body: CvImport)`, `startDraft(from)`, `saveDraft(draft)`, `discardDraft()`, `publishDraft()`.
+**Interfaces — Produces** (`browser.ts`, todas devolvem `ApiResult<T>`, aceitam `signal` e tratam falha de rede como `offline`; o texto do erro de rede muda entre navegadores, então vale qualquer `TypeError` do `fetch`; chamada cancelada rejeita com `AbortError`): `getLlmStatus()`, `readCvPdf(file: File)`, `importCv(body: CvImport)`, `startDraft(from)`, `saveDraft(draft)`, `discardDraft()`, `publishDraft()`.
 
 Comportamento, em `/perfil/importar`:
 1. **Escolher:** vários PDFs. Mostra se o Claude está conectado; sem conexão, o motivo e o botão "Tentar de novo". Já existe perfil: escolher "Começar do zero" (marcado) ou "Juntar ao perfil atual". Já existe rascunho: avisa que ele será substituído e oferece "Continuar a revisão".
@@ -260,7 +261,7 @@ Comportamento: a página carrega o rascunho; sem rascunho, oferece "Editar o per
 
 Comportamento: cartões que abrem e fecham, com o número de pendências no título; item com texto, skills ligadas e o bloco "Inglês" recolhido (aberto se tiver nota ou pendência). Skills em lista compacta com categoria, nível (vazio até o dono escolher) e apelidos, mais um filtro "Só sem nível". Versões de CV: nome, idioma, título, resumo, itens marcados e em ordem, skills marcadas e em ordem. Mover, adicionar e remover por botão, também pelo teclado, com o foco indo para um lugar previsível. Notas ("Não achei este texto no PDF…") aparecem junto do campo com "Está certo", que remove a nota.
 
-- [ ] **Step 1: Testes que falham:** editar um item salva o texto; adicionar item gera id único no formato `[a-z0-9-]+`; remover um item usado numa variante também o tira dela; mover muda a ordem na variante; escolher o nível tira a pendência; "Está certo" remove só aquela nota; o bloco "Inglês" abre com pendência; rascunho com 12 variantes e 100 itens responde à digitação sem travar.
+- [ ] **Step 1: Testes que falham:** editar um item salva o texto; adicionar item gera id único no formato `[a-z0-9-]+`; remover um item usado numa variante também o tira dela; mover muda a ordem na variante; escolher o nível tira a pendência; "Está certo" remove só aquela nota; o bloco "Inglês" abre com pendência; digitar num item não redesenha os outros cartões (contagem de renders, com 12 variantes e 100 itens).
 - [ ] **Step 2–4:** FAIL → implementar → PASS (testes, lint, tipos). **Step 5:** conferência no navegador como na Task 6, incluindo o fluxo inteiro: importar os dois PDFs do exemplo, completar, salvar e abrir o PDF gerado.
 - [ ] **Step 6:** Commit: `feat: adiciona a edição de experiências, skills e versões de CV`.
 
