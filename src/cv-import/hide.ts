@@ -167,6 +167,9 @@ export function hideAgain(
   return replace(spans, hidden);
 }
 
+// The protocol and `www.`, each on its own or both, and the final slash.
+const ADDRESS_EXTRAS = /^(?:https?:\/\/)?(?:www\.)?|\/+$/gi;
+
 /**
  * The list plus what these identities say, for `hideAgain`: a text may hold
  * the owner's data though nothing in it was recognized.
@@ -199,7 +202,7 @@ export function withIdentities(
       add('LINK', url);
       // And as a CV may write it: a site with no path has nothing else to be
       // told by.
-      add('LINK', url.replace(/^\s*https?:\/\/(?:www\.)?|\/+\s*$/gi, ''));
+      add('LINK', url.trim().replace(ADDRESS_EXTRAS, ''));
     }
   }
   return list;
@@ -268,10 +271,15 @@ function valuesOf(
     .map((span) => ({ value: spans.value(span), kind }));
 }
 
-/**
- * Every other occurrence of these values, longest first. Places are found
- * however they are cased and accented.
- */
+/** Kinds whose values are found however they are cased and accented. */
+const ANY_SPELLING = new Set<HiddenKind>([
+  'LOCAL',
+  'ENDERECO',
+  'EMAIL',
+  'LINK',
+]);
+
+/** Every other occurrence of these values, longest first. */
 function addValues(
   spans: Spans,
   values: { value: string; kind: HiddenKind }[],
@@ -284,7 +292,7 @@ function addValues(
   // One search for each thing to find, however often it was found.
   const searches = new Map(
     values.map(({ value, kind }) => {
-      const loose = kind === 'LOCAL' || kind === 'ENDERECO';
+      const loose = ANY_SPELLING.has(kind);
       const needle = loose ? fold(value).text : value;
       return [`${loose} ${needle}`, { needle, kind, loose }];
     }),

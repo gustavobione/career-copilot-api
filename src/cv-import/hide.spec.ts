@@ -439,3 +439,49 @@ describe('withIdentities', () => {
     expect(hideAgain(body, hidden).text).not.toContain('anaexemplo');
   });
 });
+
+describe('sites e e-mails já conhecidos', () => {
+  const empty = { name: '', location: '', email: '', phone: '', links: [] };
+  // Past the header, where a bare domain is not detected by itself.
+  const body = (line: string) => `${'linha\n'.repeat(9)}${line}`;
+  const link = (url: string) =>
+    withIdentities([], { ...empty, links: [{ label: 'Site', url }] });
+
+  it.each([
+    'www.estudioaurora.dev',
+    'WWW.EstudioAurora.dev/',
+    'https://estudioaurora.dev',
+    'http://www.estudioaurora.dev',
+    'estudioaurora.dev/',
+  ])('%s esconde o domínio puro no corpo', (url) => {
+    const result = hideAgain(body('Veja estudioaurora.dev hoje.'), link(url));
+
+    expect(result.text).not.toContain('estudioaurora');
+  });
+
+  it('ignora maiúsculas e devolve cada grafia como foi escrita', () => {
+    const text = body(
+      'Veja EstudioAurora.dev, estudioaurora.dev e ANA@Example.com.',
+    );
+    const known = withIdentities([], {
+      ...empty,
+      email: 'ana@example.com',
+      links: [{ label: 'Site', url: 'https://estudioaurora.dev' }],
+    });
+
+    const result = hideAgain(text, known);
+
+    expect(result.text).not.toMatch(/estudioaurora|example/i);
+    expect(restore(result.text, result.hidden)).toBe(text);
+    expect(hideAgain(result.text, result.hidden)).toEqual(result);
+  });
+
+  it('o link do cabeçalho some do corpo em qualquer caixa, e fica estável', () => {
+    const text = `Ana Exemplo\nestudioaurora.dev\n${body('Fiz o EstudioAurora.DEV.')}`;
+
+    const result = hide(text);
+
+    expect(result.text).not.toMatch(/estudioaurora/i);
+    expect(restore(result.text, result.hidden)).toBe(text);
+  });
+});
