@@ -1,4 +1,5 @@
 # Perfil FICTÍCIO, só para demonstração e testes. Nenhum dado real.
+# Os campos ficam em pt-BR; os outros idiomas vão em `translations`.
 identity:
   name: Ana Exemplo
   location: Recife-PE
@@ -23,24 +24,32 @@ experiences:
   - id: nimbus-qa
     company: Nimbus Fictícia
     role: Analista de QA
-    roleEn: QA Analyst
     contract: CLT
     start: 2024-03
     end: null
     context: Plataforma fictícia de agendamento para clínicas.
-    contextEn: Fictional scheduling platform for clinics.
+    translations:
+      en:
+        role: QA Analyst
+        context: Fictional scheduling platform for clinics.
     bullets:
       - id: nimbus-qa-e2e
         text: Automatizei testes E2E & de API com Playwright, mantendo a suíte em < 10 minutos.
-        textEn: Automated E2E & API tests with Playwright, keeping the suite under < 10 minutes.
+        translations:
+          en:
+            text: Automated E2E & API tests with Playwright, keeping the suite under < 10 minutes.
         skills: [Playwright, TypeScript]
       - id: nimbus-qa-plano
         text: Escrevi planos de teste e critérios de aceite junto com o time de produto.
-        textEn: Wrote test plans and acceptance criteria with the product team.
+        translations:
+          en:
+            text: Wrote test plans and acceptance criteria with the product team.
         skills: [Testes manuais]
       - id: nimbus-qa-ci
         text: Coloquei os testes automatizados no pipeline de integração contínua.
-        textEn: Added the automated tests to the continuous integration pipeline.
+        translations:
+          en:
+            text: Added the automated tests to the continuous integration pipeline.
         skills: [GitHub Actions, Playwright]
       - id: nimbus-qa-bugs
         text: Organizei o registro de defeitos com passos de reprodução e prioridade.
@@ -49,24 +58,32 @@ experiences:
   - id: orbita-front
     company: Órbita Exemplo
     role: Desenvolvedora Front-end
-    roleEn: Front-end Developer
     contract: PJ
     start: 2022-06
     end: 2024-02
     context: Loja virtual fictícia de produtos artesanais.
-    contextEn: Fictional online store for handmade goods.
+    translations:
+      en:
+        role: Front-end Developer
+        context: Fictional online store for handmade goods.
     bullets:
       - id: orbita-front-telas
         text: Desenvolvi telas responsivas em React e TypeScript.
-        textEn: Built responsive screens with React and TypeScript.
+        translations:
+          en:
+            text: Built responsive screens with React and TypeScript.
         skills: [React, TypeScript, CSS]
       - id: orbita-front-acessibilidade
         text: Melhorei a navegação por teclado e o contraste das páginas principais.
-        textEn: Improved keyboard navigation and contrast on the main pages.
+        translations:
+          en:
+            text: Improved keyboard navigation and contrast on the main pages.
         skills: [Acessibilidade, CSS]
       - id: orbita-front-testes
         text: Criei testes de componentes para o fluxo de compra.
-        textEn: Wrote component tests for the checkout flow.
+        translations:
+          en:
+            text: Wrote component tests for the checkout flow.
         skills: [Testing Library, React]
 
 projects:
@@ -74,11 +91,15 @@ projects:
     name: Estudo em Dia
     url: https://example.com/estudo-em-dia
     description: Aplicativo web fictício para organizar uma rotina de estudos.
-    descriptionEn: Fictional web app to organize a study routine.
+    translations:
+      en:
+        description: Fictional web app to organize a study routine.
     bullets:
       - id: estudo-em-dia-app
         text: Construí a interface em Next.js com testes automatizados do cadastro de tarefas.
-        textEn: Built the interface with Next.js, with automated tests for task creation.
+        translations:
+          en:
+            text: Built the interface with Next.js, with automated tests for task creation.
         skills: [Next.js, Testing Library]
 
 skills:
@@ -86,7 +107,9 @@ skills:
     category: QA
     level: AVANCADO
   - name: Testes manuais
-    nameEn: Manual testing
+    translations:
+      en:
+        name: Manual testing
     category: QA
     level: AVANCADO
   - name: Testing Library
@@ -107,7 +130,9 @@ skills:
     category: FRONT
     level: INTERMEDIARIO
   - name: Acessibilidade
-    nameEn: Accessibility
+    translations:
+      en:
+        name: Accessibility
     category: DESIGN
     level: BASICO
   - name: GitHub Actions
@@ -121,26 +146,32 @@ education:
   - id: ads
     institution: Faculdade Modelo
     course: Análise e Desenvolvimento de Sistemas
-    courseEn: Systems Analysis and Development
     kind: GRADUACAO
     start: 2021-02
     end: 2023-12
     status: CONCLUIDO
+    translations:
+      en:
+        course: Systems Analysis and Development
 
 languages:
   - name: Português
-    nameEn: Portuguese
     level: Nativo
-    levelEn: Native
+    translations:
+      en:
+        name: Portuguese
+        level: Native
   - name: Inglês
-    nameEn: English
     level: Intermediário
-    levelEn: Intermediate
+    translations:
+      en:
+        name: English
+        level: Intermediate
 
 variants:
   - id: qa-pt
     name: QA PT
-    lang: pt
+    lang: pt-BR
     headline: Analista de QA
     summary: Analista de QA com experiência em testes manuais e automatizados, com base em desenvolvimento front-end.
     bulletIds:

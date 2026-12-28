@@ -111,7 +111,9 @@ describe('Profile (e2e)', () => {
 
   it('perfil salvo que não passa no schema → 500 INTERNAL', async () => {
     await prisma.profile.create({ data: { id: 1, data: { identity: {} } } });
-    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
 
     const res = await http().get('/profile').expect(500);
     expect(res.body.error.code).toBe('INTERNAL');
@@ -146,6 +148,20 @@ describe('Profile (e2e)', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 
+  it('GET /docs-json expõe as traduções de um bullet por idioma', async () => {
+    const { body } = await http().get('/docs-json').expect(200);
+    const { experiences } = body.components.schemas.Profile.properties;
+    const bullet = experiences.items.properties.bullets.items;
+    const { translations } = bullet.properties;
+
+    expect(Object.keys(translations.properties)).toEqual(['en']);
+    expect(translations.properties.en.properties).toEqual({
+      text: { type: 'string', minLength: 1 },
+    });
+    expect(bullet.required).not.toContain('translations');
+    expect(translations.required).toBeUndefined();
+  });
+
   it('GET /docs-json descreve o perfil e as rotas', async () => {
     const { body } = await http().get('/docs-json').expect(200);
     const ref = { $ref: '#/components/schemas/Profile' };
@@ -164,8 +180,8 @@ describe('Profile (e2e)', () => {
       properties: { yaml: { type: 'string' } },
       required: ['yaml'],
     });
-    expect(
-      body.paths['/profile/export'].get.responses['200'].content,
-    ).toEqual({ 'text/yaml': { schema: { type: 'string' } } });
+    expect(body.paths['/profile/export'].get.responses['200'].content).toEqual({
+      'text/yaml': { schema: { type: 'string' } },
+    });
   });
 });

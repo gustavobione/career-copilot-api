@@ -1,13 +1,42 @@
 import { z } from 'zod';
 import { validateWith } from '../common/zod-validation.js';
+import {
+  LANGUAGES,
+  TRANSLATION_LANGUAGES,
+  type TranslationLanguage,
+} from './languages.js';
 
 const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Id = z.string().regex(/^[a-z0-9-]+$/); // slug, e.g. "acme-qa-1"
 
+/**
+ * The optional `translations` block: one entry per non-base language, with the
+ * translatable fields of the object. Explicit keys, so that the OpenAPI schema
+ * gives the web app typed translations.
+ */
+function translations<Field extends string>(...fields: Field[]) {
+  const text = z.string().min(1).optional();
+  const entry = z
+    .strictObject(
+      Object.fromEntries(fields.map((field) => [field, text])) as Record<
+        Field,
+        typeof text
+      >,
+    )
+    .optional();
+  return z
+    .strictObject(
+      Object.fromEntries(
+        TRANSLATION_LANGUAGES.map((language) => [language, entry]),
+      ) as Record<TranslationLanguage, typeof entry>,
+    )
+    .optional();
+}
+
 const Bullet = z.strictObject({
   id: Id,
   text: z.string().min(1), // PT
-  textEn: z.string().min(1).optional(),
+  translations: translations('text'),
   skills: z.array(z.string()).default([]), // names that exist in skills[]
 });
 
@@ -15,12 +44,11 @@ const Experience = z.strictObject({
   id: Id,
   company: z.string(),
   role: z.string(),
-  roleEn: z.string().optional(),
   contract: z.enum(['CLT', 'PJ', 'ESTAGIO', 'FREELA', 'SOCIO']).optional(),
   start: YearMonth,
   end: YearMonth.nullable(), // null = current
   context: z.string().optional(),
-  contextEn: z.string().optional(),
+  translations: translations('role', 'context'),
   bullets: z.array(Bullet).min(1),
 });
 
@@ -29,13 +57,13 @@ const Project = z.strictObject({
   name: z.string(),
   url: z.url().optional(),
   description: z.string(),
-  descriptionEn: z.string().optional(),
+  translations: translations('description'),
   bullets: z.array(Bullet).default([]),
 });
 
 const Skill = z.strictObject({
   name: z.string(),
-  nameEn: z.string().min(1).optional(), // only when the name is Portuguese
+  translations: translations('name'), // only when the name is Portuguese
   category: z.enum([
     'FRONT',
     'BACK',
@@ -54,24 +82,23 @@ const Education = z.strictObject({
   id: Id,
   institution: z.string(),
   course: z.string(),
-  courseEn: z.string().optional(),
   kind: z.enum(['GRADUACAO', 'CURSO', 'EXTENSAO']),
   start: YearMonth,
   end: YearMonth.nullable(),
   status: z.enum(['CONCLUIDO', 'EM_ANDAMENTO', 'TRANCADO']),
+  translations: translations('course'),
 });
 
 const Language = z.strictObject({
   name: z.string(),
-  nameEn: z.string().min(1).optional(),
   level: z.string(),
-  levelEn: z.string().min(1).optional(),
+  translations: translations('name', 'level'),
 });
 
 const Variant = z.strictObject({
   id: Id,
   name: z.string(), // e.g. "QA PT"
-  lang: z.enum(['pt', 'en']),
+  lang: z.enum(LANGUAGES),
   headline: z.string(), // title at the top of the resume
   summary: z.string(), // in the variant's language
   bulletIds: z.array(Id).min(1), // order = order in the resume

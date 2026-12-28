@@ -63,7 +63,7 @@ export function makeProfile(): Profile {
       {
         id: 'qa-pt',
         name: 'QA PT',
-        lang: 'pt',
+        lang: 'pt-BR',
         headline: 'Analista de QA',
         summary: 'QA com foco em automação.',
         bulletIds: ['acme-1', 'agenda-1'],

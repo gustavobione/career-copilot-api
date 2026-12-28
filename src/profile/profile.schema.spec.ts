@@ -161,24 +161,84 @@ describe('validateProfile', () => {
     ]);
   });
 
-  it('aceita a tradução de idiomas e skills', () => {
+  /** The fixture with every translatable field translated to English. */
+  const translated = () => {
     const profile = makeProfile();
-    Object.assign(profile.languages[0], {
-      nameEn: 'Portuguese',
-      levelEn: 'Native',
-    });
-    Object.assign(profile.skills[0], { nameEn: 'Cypress tests' });
-    expect(validateProfile(profile)).toEqual(profile);
+    const [experience] = profile.experiences;
+    experience.translations = {
+      en: { role: 'QA Analyst', context: 'Scheduling platform.' },
+    };
+    experience.bullets[0].translations = { en: { text: 'Tested the API.' } };
+    profile.projects[0].translations = { en: { description: 'Planner.' } };
+    profile.skills[0].translations = { en: { name: 'Cypress testing' } };
+    profile.education[0].translations = { en: { course: 'Systems.' } };
+    profile.languages[0].translations = {
+      en: { name: 'Portuguese', level: 'Native' },
+    };
+    return profile;
+  };
+
+  it('aceita a tradução de todos os campos traduzíveis', () => {
+    expect(validateProfile(translated())).toEqual(translated());
   });
 
-  it('rejeita tradução vazia de idiomas e skills', () => {
+  it('aceita variante em qualquer idioma suportado', () => {
+    for (const lang of ['pt-BR', 'en'] as const) {
+      const profile = makeProfile();
+      profile.variants[0].lang = lang;
+      expect(validateProfile(profile).variants[0].lang).toBe(lang);
+    }
+  });
+
+  it.each(['eng', 'pt', 'es'])(
+    'rejeita variante em idioma não suportado: %s',
+    (lang) => {
+      const profile = makeProfile();
+      Object.assign(profile.variants[0], { lang });
+      expect(errorOf(profile).code).toBe('VALIDATION_ERROR');
+      expect(pathsOf(profile)).toEqual(['variants.0.lang']);
+    },
+  );
+
+  it.each([
+    ['idioma desconhecido', 'eng'],
+    ['o idioma base', 'pt-BR'],
+  ])('rejeita %s em translations', (_, lang) => {
     const profile = makeProfile();
-    Object.assign(profile.skills[0], { nameEn: '' });
-    Object.assign(profile.languages[0], { nameEn: '', levelEn: '' });
+    Object.assign(profile.experiences[0].bullets[0], {
+      translations: { [lang]: { text: 'Tested.' } },
+    });
+    const error = errorOf(profile);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.issues).toEqual([
+      {
+        path: 'experiences.0.bullets.0.translations',
+        message: `Chave inválida: "${lang}"`,
+      },
+    ]);
+  });
+
+  it('rejeita campo desconhecido dentro da tradução', () => {
+    const profile = makeProfile();
+    Object.assign(profile.experiences[0], {
+      translations: { en: { company: 'Acme' } },
+    });
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'experiences.0.translations.en',
+        message: 'Chave inválida: "company"',
+      },
+    ]);
+  });
+
+  it('rejeita tradução vazia', () => {
+    const profile = translated();
+    profile.skills[0].translations = { en: { name: '' } };
+    profile.languages[0].translations = { en: { name: '', level: '' } };
     expect(pathsOf(profile)).toEqual([
-      'skills.0.nameEn',
-      'languages.0.nameEn',
-      'languages.0.levelEn',
+      'skills.0.translations.en.name',
+      'languages.0.translations.en.name',
+      'languages.0.translations.en.level',
     ]);
   });
 
@@ -231,19 +291,21 @@ describe('examples/profile.example.yaml', () => {
 
   it('aceita o perfil de exemplo', () => {
     expect(load().variants.map((v) => [v.id, v.lang])).toEqual([
-      ['qa-pt', 'pt'],
+      ['qa-pt', 'pt-BR'],
       ['front-en', 'en'],
     ]);
   });
 
   it('traduz os idiomas e as skills com nome em português', () => {
     const { languages, skills } = load();
-    expect(languages.map((l) => [l.nameEn, l.levelEn])).toEqual([
-      ['Portuguese', 'Native'],
-      ['English', 'Intermediate'],
+    expect(languages.map((language) => language.translations?.en)).toEqual([
+      { name: 'Portuguese', level: 'Native' },
+      { name: 'English', level: 'Intermediate' },
     ]);
     expect(
-      skills.flatMap((s) => (s.nameEn ? [[s.name, s.nameEn]] : [])),
+      skills.flatMap(({ name, translations }) =>
+        translations?.en ? [[name, translations.en.name]] : [],
+      ),
     ).toEqual([
       ['Testes manuais', 'Manual testing'],
       ['Acessibilidade', 'Accessibility'],
@@ -254,10 +316,12 @@ describe('examples/profile.example.yaml', () => {
     expect(parseProfileYaml(stringifyProfileYaml(load()))).toEqual(load());
   });
 
-  it('tem textEn em todos os bullets da variante em inglês', () => {
+  it('tem tradução de todos os bullets da variante em inglês', () => {
     const bullets = selectedBullets('front-en');
     expect(bullets.length).toBeGreaterThan(0);
-    expect(bullets.filter((bullet) => !bullet.textEn)).toEqual([]);
+    expect(bullets.filter((bullet) => !bullet.translations?.en?.text)).toEqual(
+      [],
+    );
   });
 
   it('tem um bullet com & e < na variante qa-pt', () => {
