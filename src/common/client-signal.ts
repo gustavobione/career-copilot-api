@@ -4,9 +4,12 @@ import { ApiError } from './api-error.js';
 /** Aborts when the client hangs up before getting its answer. */
 export function clientSignal(response: Response): AbortSignal {
   const controller = new AbortController();
-  response.once('close', () => {
+  const abortIfUnanswered = () => {
     if (!response.writableFinished) controller.abort();
-  });
+  };
+  // `close` fires once: a client that already left would not be heard.
+  if (response.closed) abortIfUnanswered();
+  else response.once('close', abortIfUnanswered);
   return controller.signal;
 }
 
