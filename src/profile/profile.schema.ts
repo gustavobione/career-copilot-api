@@ -1,0 +1,189 @@
+import { z } from 'zod';
+import { ptBR } from 'zod/locales';
+import { ApiError } from '../common/api-error.js';
+
+const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const Id = z.string().regex(/^[a-z0-9-]+$/); // slug, e.g. "acme-qa-1"
+
+const Bullet = z.object({
+  id: Id,
+  text: z.string().min(1), // PT
+  textEn: z.string().min(1).optional(),
+  skills: z.array(z.string()).default([]), // names that exist in skills[]
+});
+
+const Experience = z.object({
+  id: Id,
+  company: z.string(),
+  role: z.string(),
+  roleEn: z.string().optional(),
+  contract: z.enum(['CLT', 'PJ', 'ESTAGIO', 'FREELA', 'SOCIO']).optional(),
+  start: YearMonth,
+  end: YearMonth.nullable(), // null = current
+  context: z.string().optional(),
+  contextEn: z.string().optional(),
+  bullets: z.array(Bullet).min(1),
+});
+
+const Project = z.object({
+  id: Id,
+  name: z.string(),
+  url: z.url().optional(),
+  description: z.string(),
+  descriptionEn: z.string().optional(),
+  bullets: z.array(Bullet).default([]),
+});
+
+const Skill = z.object({
+  name: z.string(),
+  category: z.enum([
+    'FRONT',
+    'BACK',
+    'DATA',
+    'QA',
+    'INFRA',
+    'DESIGN',
+    'BUSINESS',
+    'OTHER',
+  ]),
+  level: z.enum(['BASICO', 'INTERMEDIARIO', 'AVANCADO']),
+  aliases: z.array(z.string()).default([]), // e.g. "Next" for "Next.js"
+});
+
+const Education = z.object({
+  id: Id,
+  institution: z.string(),
+  course: z.string(),
+  courseEn: z.string().optional(),
+  kind: z.enum(['GRADUACAO', 'CURSO', 'EXTENSAO']),
+  start: YearMonth,
+  end: YearMonth.nullable(),
+  status: z.enum(['CONCLUIDO', 'EM_ANDAMENTO', 'TRANCADO']),
+});
+
+const Variant = z.object({
+  id: Id,
+  name: z.string(), // e.g. "QA PT"
+  lang: z.enum(['pt', 'en']),
+  headline: z.string(), // title at the top of the resume
+  summary: z.string(), // in the variant's language
+  bulletIds: z.array(Id).min(1), // order = order in the resume
+  skillNames: z.array(z.string()).min(1),
+  sourceDocUrl: z.url().optional(), // source Google Docs link
+});
+
+export const ProfileSchema = z
+  .object({
+    identity: z.object({
+      name: z.string(),
+      location: z.string(),
+      email: z.email(),
+      phone: z.string().optional(),
+      links: z.array(z.object({ label: z.string(), url: z.url() })).default([]),
+    }),
+    targets: z.object({
+      roles: z.array(z.string()).default([]),
+      contracts: z
+        .array(z.enum(['CLT', 'PJ', 'ESTAGIO', 'FREELA']))
+        .default([]),
+      workModels: z
+        .array(z.enum(['REMOTO', 'HIBRIDO', 'PRESENCIAL']))
+        .default([]),
+      cities: z.array(z.string()).default([]),
+      salaryMin: z.number().int().positive().optional(),
+      salaryTarget: z.number().int().positive().optional(),
+    }),
+    experiences: z.array(Experience),
+    projects: z.array(Project).default([]),
+    skills: z.array(Skill),
+    education: z.array(Education).default([]),
+    languages: z
+      .array(z.object({ name: z.string(), level: z.string() }))
+      .default([]),
+    variants: z.array(Variant).default([]),
+  })
+  .superRefine((profile, ctx) => {
+    const report = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message });
+
+    for (const list of [
+      'experiences',
+      'projects',
+      'education',
+      'variants',
+    ] as const) {
+      const seen = new Set<string>();
+      profile[list].forEach(({ id }, i) => {
+        if (seen.has(id)) report([list, i, 'id'], `Id repetido: "${id}".`);
+        seen.add(id);
+      });
+    }
+
+    const skillNames = new Set(profile.skills.map((skill) => skill.name));
+    const checkSkills = (names: string[], path: (string | number)[]) =>
+      names.forEach((name, i) => {
+        if (!skillNames.has(name)) {
+          report([...path, i], `Skill não cadastrada em skills: "${name}".`);
+        }
+      });
+
+    // Bullet ids are unique across experiences and projects.
+    const bulletIds = new Set<string>();
+    for (const list of ['experiences', 'projects'] as const) {
+      profile[list].forEach(({ bullets }, i) => {
+        bullets.forEach((bullet, j) => {
+          const path = [list, i, 'bullets', j];
+          if (bulletIds.has(bullet.id)) {
+            report([...path, 'id'], `Id de bullet repetido: "${bullet.id}".`);
+          }
+          bulletIds.add(bullet.id);
+          checkSkills(bullet.skills, [...path, 'skills']);
+        });
+      });
+    }
+
+    profile.variants.forEach((variant, i) => {
+      variant.bulletIds.forEach((id, j) => {
+        if (!bulletIds.has(id)) {
+          report(
+            ['variants', i, 'bulletIds', j],
+            `Bullet inexistente: "${id}".`,
+          );
+        }
+      });
+      checkSkills(variant.skillNames, ['variants', i, 'skillNames']);
+    });
+
+    for (const list of ['experiences', 'education'] as const) {
+      profile[list].forEach(({ start, end }, i) => {
+        // YYYY-MM sorts chronologically as text.
+        if (end !== null && end < start) {
+          report(
+            [list, i, 'end'],
+            'A data final não pode ser anterior à inicial.',
+          );
+        }
+      });
+    }
+  });
+
+export type Profile = z.infer<typeof ProfileSchema>;
+export type Bullet = z.infer<typeof Bullet>;
+export type Variant = z.infer<typeof Variant>;
+
+// Per-parse locale, so the global Zod config stays untouched.
+const { localeError } = ptBR();
+
+export function validateProfile(input: unknown): Profile {
+  const result = ProfileSchema.safeParse(input, { error: localeError });
+  if (result.success) return result.data;
+  throw new ApiError(
+    400,
+    'VALIDATION_ERROR',
+    'Perfil inválido.',
+    result.error.issues.map((issue) => ({
+      path: issue.path.map(String).join('.') || '(raiz)',
+      message: issue.message,
+    })),
+  );
+}

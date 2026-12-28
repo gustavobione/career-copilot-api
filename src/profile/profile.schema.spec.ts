@@ -1,0 +1,136 @@
+import { ApiError } from '../common/api-error.js';
+import { makeProfile } from '../../test/fixtures/profile.js';
+import { validateProfile } from './profile.schema.js';
+
+function errorOf(input: unknown): ApiError {
+  try {
+    validateProfile(input);
+  } catch (error) {
+    expect(error).toBeInstanceOf(ApiError);
+    return error as ApiError;
+  }
+  throw new Error('expected validateProfile to throw');
+}
+
+const pathsOf = (input: unknown) => errorOf(input).issues?.map((i) => i.path);
+
+describe('validateProfile', () => {
+  it('devolve o perfil válido', () => {
+    expect(validateProfile(makeProfile())).toEqual(makeProfile());
+  });
+
+  it('lança ApiError 400 VALIDATION_ERROR', () => {
+    const error = errorOf({});
+    expect(error.getStatus()).toBe(400);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toBe('Perfil inválido.');
+  });
+
+  it('usa o path (raiz) para problema no documento inteiro', () => {
+    expect(pathsOf(null)).toEqual(['(raiz)']);
+  });
+
+  it('traduz as mensagens do Zod para português', () => {
+    const profile = makeProfile();
+    profile.identity.email = 'ana';
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'identity.email',
+        message: 'Formato do endereço de e-mail inválido',
+      },
+    ]);
+  });
+
+  it('rejeita id de bullet repetido', () => {
+    const profile = makeProfile();
+    profile.experiences[1].bullets[0].id = 'acme-1';
+    expect(pathsOf(profile)).toEqual(['experiences.1.bullets.0.id']);
+  });
+
+  it('rejeita id de bullet repetido entre experiência e projeto', () => {
+    const profile = makeProfile();
+    profile.projects[0].bullets[0].id = 'acme-2';
+    profile.variants[0].bulletIds = ['acme-1'];
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'projects.0.bullets.0.id',
+        message: 'Id de bullet repetido: "acme-2".',
+      },
+    ]);
+  });
+
+  it.each(['experiences', 'projects', 'education', 'variants'] as const)(
+    'rejeita id repetido em %s',
+    (list) => {
+      const profile = makeProfile();
+      const items: { id: string }[] = profile[list];
+      const copy = structuredClone(items[0]) as { bullets?: unknown[] };
+      if (copy.bullets) {
+        // Keep bullet ids unique so only the item id is repeated.
+        copy.bullets = [{ id: 'novo', text: 'Outro.' }];
+      }
+      items.push(copy as { id: string });
+      expect(pathsOf(profile)).toEqual([`${list}.${items.length - 1}.id`]);
+    },
+  );
+
+  it('rejeita variante apontando para bullet inexistente', () => {
+    const profile = makeProfile();
+    profile.variants[0].bulletIds.push('sumiu');
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'variants.0.bulletIds.2',
+        message: 'Bullet inexistente: "sumiu".',
+      },
+    ]);
+  });
+
+  it('rejeita skill de bullet que não está em skills', () => {
+    const profile = makeProfile();
+    profile.experiences[0].bullets[0].skills.push('Cobol');
+    profile.projects[0].bullets[0].skills.push('Delphi');
+    expect(pathsOf(profile)).toEqual([
+      'experiences.0.bullets.0.skills.1',
+      'projects.0.bullets.0.skills.0',
+    ]);
+  });
+
+  it('rejeita skillName de variante desconhecida', () => {
+    const profile = makeProfile();
+    profile.variants[0].skillNames.push('Cobol');
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'variants.0.skillNames.1',
+        message: 'Skill não cadastrada em skills: "Cobol".',
+      },
+    ]);
+  });
+
+  it('rejeita end antes de start', () => {
+    const profile = makeProfile();
+    profile.experiences[1].end = '2022-02';
+    profile.education[0].end = '2020-12';
+    expect(errorOf(profile).issues).toEqual([
+      {
+        path: 'experiences.1.end',
+        message: 'A data final não pode ser anterior à inicial.',
+      },
+      {
+        path: 'education.0.end',
+        message: 'A data final não pode ser anterior à inicial.',
+      },
+    ]);
+  });
+
+  it('aceita end igual a start', () => {
+    const profile = makeProfile();
+    profile.experiences[1].end = profile.experiences[1].start;
+    expect(() => validateProfile(profile)).not.toThrow();
+  });
+
+  it('aceita end null (emprego atual)', () => {
+    const profile = makeProfile();
+    profile.experiences[1].end = null;
+    expect(validateProfile(profile).experiences[1].end).toBeNull();
+  });
+});
