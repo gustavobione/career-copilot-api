@@ -1,5 +1,6 @@
 import { makeProfile } from '../../test/fixtures/profile.js';
 import type { HiddenTermsService } from '../hidden-terms/hidden-terms.service.js';
+import { ApiError } from '../common/api-error.js';
 import type { LlmService } from '../llm/llm.service.js';
 import {
   draftFromProfile,
@@ -43,12 +44,16 @@ function fakeTerms(steps: string[] = []) {
   return { stored, service: service as unknown as HiddenTermsService };
 }
 
-function setUp(run: () => Promise<unknown>) {
+const gone = () =>
+  new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
+
+function setUp(run: () => Promise<unknown>, started = true) {
   const steps: string[] = [];
   let draft: ProfileDraft = emptyDraft();
   const drafts = {
-    read: async () => {
-      steps.push('read');
+    load: async () => {
+      steps.push('load');
+      if (!started) throw gone();
       return structuredClone(draft);
     },
     save: async (next: ProfileDraft) => {
@@ -82,9 +87,18 @@ describe('CvImportService.import', () => {
       service.import({ ...cv, fileName: 'Dev.pdf' }, live()),
     ]);
 
-    const one = ['read', 'claude', 'read', 'read', 'save'];
+    const one = ['load', 'claude', 'load', 'load', 'save'];
     // The terms are kept on arrival, ahead of the queue.
     expect(steps).toEqual(['keep', 'keep', ...one, ...one]);
+  });
+
+  it('sem rascunho é 404, sem chamar o Claude', async () => {
+    const { service, steps } = setUp(async () => answer, false);
+
+    await expect(service.import(cv, live())).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(steps).toEqual(['keep', 'load']);
   });
 
   it('cancelada depois da última chamada não salva', async () => {
@@ -125,13 +139,18 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
   /** `during` changes the stored draft while the first pair call runs. */
   function setUpPairs(
     during: (draft: ProfileDraft, terms: string[]) => ProfileDraft | undefined,
+    onSave: () => void = () => undefined,
   ) {
     let stored: ProfileDraft | undefined = draftFromProfile(makeProfile());
     const inputs: string[] = [];
     const terms = fakeTerms();
     const drafts = {
-      read: async () => structuredClone(stored ?? emptyDraft()),
+      load: async () => {
+        if (!stored) throw gone();
+        return structuredClone(stored);
+      },
       save: async (next: ProfileDraft) => {
+        onSave();
         stored = next;
         return { draft: next, issues: [] };
       },
@@ -213,15 +232,19 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
     expect(inputs[1]).toContain('[OUTRO_1]');
   });
 
-  it('não traz de volta o que foi descartado durante o pedido', async () => {
-    const { service, inputs } = setUpPairs(() => undefined);
+  it('o que foi descartado durante o pedido não volta: 404', async () => {
+    let saved = false;
+    const { service, inputs } = setUpPairs(
+      () => undefined,
+      () => {
+        saved = true;
+      },
+    );
 
-    const { draft } = await service.import(english, live());
-
+    await expect(service.import(english, live())).rejects.toMatchObject({
+      status: 404,
+    });
     expect(inputs).toHaveLength(1);
-    expect(draft.profile.experiences).toEqual([]);
-    expect(draft.profile.languages).toEqual([
-      expect.objectContaining({ name: '' }),
-    ]);
+    expect(saved).toBe(false);
   });
 });

@@ -10,7 +10,10 @@ import { createApp } from '../src/app.factory.js';
 import { CvImportService } from '../src/cv-import/cv-import.service.js';
 import { hideAgain } from '../src/cv-import/hide.js';
 import { HiddenTermsService } from '../src/hidden-terms/hidden-terms.service.js';
-import { draftFromProfile } from '../src/profile-draft/profile-draft.schema.js';
+import {
+  draftFromProfile,
+  emptyDraft,
+} from '../src/profile-draft/profile-draft.schema.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { Profile } from '../src/profile/profile.schema.js';
 import { renderResumeHtml } from '../src/resume/resume-html.js';
@@ -224,7 +227,11 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       vi.stubEnv('FAKE_LLM_AUTH', '');
       vi.stubEnv('FAKE_LLM_DELAY_MS', '');
       replies({ output: read() });
+      await startDraft();
     });
+
+    const startDraft = () =>
+      http().post('/profile-draft').send({ from: 'EMPTY' }).expect(201);
 
     afterEach(() => {
       vi.unstubAllEnvs();
@@ -623,9 +630,10 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
 
     it('um rascunho salvo quebrado é 500 antes de chamar o Claude', async () => {
       vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-      await app
-        .get(PrismaService)
-        .profileDraft.create({ data: { id: 1, data: { old: true } } });
+      await app.get(PrismaService).profileDraft.update({
+        where: { id: 1 },
+        data: { data: { old: true } },
+      });
 
       const res = await importCv(typed('Um.')).expect(500);
 
@@ -643,7 +651,7 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       const prisma = app.get(PrismaService);
       // The database refuses the write, as a full disk would.
       await prisma.$executeRawUnsafe(
-        'ALTER TABLE "ProfileDraft" ADD CONSTRAINT "no_write" CHECK (false)',
+        'ALTER TABLE "ProfileDraft" ADD CONSTRAINT "no_write" CHECK (false) NOT VALID',
       );
       try {
         const res = await importCv(
@@ -813,6 +821,7 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
     it('o termo vale depois de descartar e começar do zero', async () => {
       await importSecret();
       await http().delete('/profile-draft').expect(204);
+      await startDraft();
       replies({ output: read({ headline: 'Dev da [OUTRO_1]' }) });
 
       const res = await importCv(typed('Testei o app da acme secreta.')).expect(
@@ -844,7 +853,7 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       await wait(() => expect(isAlive(prompts()[0].pid)).toBe(false));
 
       expect(await storedTerms()).toEqual(['Acme Secreta']);
-      await http().get('/profile-draft').expect(404);
+      expect(await storedDraft()).toEqual(emptyDraft());
     });
 
     it('guarda o termo com o texto real, não com outra marca dentro', async () => {
@@ -908,6 +917,52 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       }
     });
 
+    it('sem rascunho é 404, sem chamar o Claude, e o termo fica', async () => {
+      await http().delete('/profile-draft').expect(204);
+
+      const res = await importCv(withSecret()).expect(404);
+
+      expect(res.body.error).toEqual({
+        code: 'NOT_FOUND',
+        message: 'Nenhum rascunho em andamento.',
+      });
+      expect(entries()).toEqual([]);
+      expect(await storedTerms()).toEqual(['Acme Secreta']);
+      expect(await app.get(PrismaService).profileDraft.count()).toBe(0);
+    });
+
+    const slow = 1_500;
+    // What the English CV has to pair with the draft's language.
+    const speaks = {
+      output: read({ languages: [{ name: 'Portuguese', level: 'Native' }] }),
+    };
+
+    it.each([
+      ['a leitura', 1, [{ ...speaks, delayMs: slow }]],
+      ['os pares', 2, [speaks, { output: { pairs: [] }, delayMs: slow }]],
+    ])(
+      'publicado durante %s → 404, e o perfil fica como foi publicado',
+      async (_, calls, list) => {
+        replies(...list);
+        const draft = draftFromProfile(makeProfile());
+        await http().put('/profile-draft').send(draft).expect(200);
+
+        const running = importCv(englishText('Portuguese, native.')).then(
+          (res) => res,
+        );
+        await wait(() => expect(prompts()).toHaveLength(calls));
+        await http().post('/profile-draft/publish').expect(200);
+        const res = await running;
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('NOT_FOUND');
+        expect(prompts()).toHaveLength(calls);
+        expect(await app.get(PrismaService).profileDraft.count()).toBe(0);
+        const profile = await http().get('/profile').expect(200);
+        expect(profile.body).toEqual(makeProfile());
+      },
+    );
+
     it('o rascunho não aceita mais os termos', async () => {
       const draft = { ...draftFromProfile(makeProfile()), hiddenTerms: [] };
 
@@ -955,6 +1010,7 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       );
       expectDocumentedErrors(route.responses, [
         '400',
+        '404',
         '429',
         '502',
         '503',

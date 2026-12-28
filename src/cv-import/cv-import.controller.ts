@@ -24,6 +24,7 @@ export class CvImportController {
   @ApiCreatedResponse({ schema: { $ref: getSchemaPath('ProfileDraftView') } })
   @ApiErrorResponses({
     400: 'Corpo da requisição inválido.',
+    404: 'Nenhum rascunho em andamento.',
     429: 'O limite do plano do Claude acabou.',
     502: 'O Claude não devolveu uma resposta que desse para usar.',
     503: 'O Claude Code não está instalado ou conectado pelo plano.',

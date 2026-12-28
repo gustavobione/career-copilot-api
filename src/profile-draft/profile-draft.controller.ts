@@ -61,7 +61,10 @@ export class ProfileDraftController {
   @Put()
   @ApiBody({ schema: { $ref: getSchemaPath('ProfileDraft') } })
   @ApiOkResponse({ schema: viewRef })
-  @ApiErrorResponses({ 400: 'Rascunho inválido.' })
+  @ApiErrorResponses({
+    400: 'Rascunho inválido.',
+    404: 'Nenhum rascunho em andamento.',
+  })
   save(@Body() body: unknown): Promise<ProfileDraftView> {
     return this.drafts.save(body);
   }

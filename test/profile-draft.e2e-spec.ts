@@ -41,6 +41,12 @@ describe('Profile draft (e2e)', () => {
     http().put('/profile').send(makeProfile()).expect(200);
   const start = (from: string) => http().post('/profile-draft').send({ from });
   const publish = () => http().post('/profile-draft/publish');
+  const put = (draft: object) => http().put('/profile-draft').send(draft);
+  /** Starts a draft and writes this one over it. */
+  const putNew = async (draft: object) => {
+    await start('EMPTY').expect(201);
+    await put(draft).expect(200);
+  };
 
   it('GET sem rascunho → 404', async () => {
     const res = await http().get('/profile-draft').expect(404);
@@ -71,7 +77,7 @@ describe('Profile draft (e2e)', () => {
   });
 
   it('POST PROFILE sem perfil → 404 e mantém o rascunho', async () => {
-    await http().put('/profile-draft').send(makeDraft()).expect(200);
+    await putNew(makeDraft());
 
     const res = await start('PROFILE').expect(404);
 
@@ -96,7 +102,8 @@ describe('Profile draft (e2e)', () => {
     });
     draft.files.push({ name: 'qa.pdf', lang: 'pt-BR', variantId: 'qa-pt' });
 
-    const res = await http().put('/profile-draft').send(draft).expect(200);
+    await start('EMPTY').expect(201);
+    const res = await put(draft).expect(200);
     expect(res.body.draft).toEqual(draft);
     expect(res.body.issues).toEqual([
       { path: 'skills.0.level', message: 'Preencha este campo.' },
@@ -107,8 +114,40 @@ describe('Profile draft (e2e)', () => {
     expect(JSON.stringify(saved.body.draft)).toBe(JSON.stringify(draft));
   });
 
+  it.each([
+    ['nunca criado', async () => undefined],
+    [
+      'já publicado',
+      async () => {
+        await putNew(makeDraft());
+        await publish().expect(200);
+      },
+    ],
+    [
+      'já descartado',
+      async () => {
+        await putNew(makeDraft());
+        await http().delete('/profile-draft').expect(204);
+      },
+    ],
+  ])('PUT num rascunho %s → 404 e nada é criado', async (_, prepare) => {
+    await prepare();
+
+    const res = await put(makeDraft()).expect(404);
+
+    expect(res.body.error).toEqual({
+      code: 'NOT_FOUND',
+      message: 'Nenhum rascunho em andamento.',
+    });
+    expect(await prisma.profileDraft.count()).toBe(0);
+  });
+
+  it('PUT fora do formato sem rascunho → 400', async () => {
+    await put({}).expect(400);
+  });
+
   it('PUT fora do formato → 400 e mantém o rascunho', async () => {
-    await http().put('/profile-draft').send(makeDraft()).expect(200);
+    await putNew(makeDraft());
 
     const res = await http()
       .put('/profile-draft')
@@ -136,7 +175,7 @@ describe('Profile draft (e2e)', () => {
     await saveProfile();
     const draft = makeDraft();
     draft.profile.skills[0].level = '';
-    await http().put('/profile-draft').send(draft).expect(200);
+    await putNew(draft);
 
     const res = await publish().expect(400);
 
@@ -152,7 +191,7 @@ describe('Profile draft (e2e)', () => {
 
   it('publicar completo → 200, troca o perfil e apaga o rascunho', async () => {
     await saveProfile();
-    await http().put('/profile-draft').send(makeDraft()).expect(200);
+    await putNew(makeDraft());
 
     const res = await publish().expect(200);
 
@@ -166,7 +205,7 @@ describe('Profile draft (e2e)', () => {
 
   it('se o rascunho não puder ser apagado, o perfil não muda', async () => {
     await saveProfile();
-    await http().put('/profile-draft').send(makeDraft()).expect(200);
+    await putNew(makeDraft());
     await prisma.$executeRawUnsafe(
       `CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql
        AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`,
@@ -216,7 +255,7 @@ describe('Profile draft (e2e)', () => {
     'publicar com falha %s → nada muda e o log não leva dados',
     async (_, broken, fixed) => {
       await saveProfile();
-      await http().put('/profile-draft').send(makeDraft()).expect(200);
+      await putNew(makeDraft());
       const logged: unknown[] = [];
       const keep = (...args: unknown[]) => {
         logged.push(...args);
@@ -250,7 +289,7 @@ describe('Profile draft (e2e)', () => {
   /** A saved profile and a draft ready to replace it. */
   const readyToPublish = async () => {
     await saveProfile();
-    await http().put('/profile-draft').send(makeDraft()).expect(200);
+    await putNew(makeDraft());
   };
 
   // What any web page can send without a CORS preflight.
@@ -368,7 +407,7 @@ describe('Profile draft (e2e)', () => {
     expect(json(publishing.responses['200'])).toEqual(ref('Profile'));
     expectDocumentedErrors(get.responses, ['404', 'default']);
     expectDocumentedErrors(post.responses, ['400', '404', 'default']);
-    expectDocumentedErrors(put.responses, ['400', 'default']);
+    expectDocumentedErrors(put.responses, ['400', '404', 'default']);
     expectDocumentedErrors(remove.responses, ['default']);
     expectDocumentedErrors(publishing.responses, ['400', '404', 'default']);
   });

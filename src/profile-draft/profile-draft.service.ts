@@ -31,24 +31,47 @@ export class ProfileDraftService {
     return view(await this.load());
   }
 
-  /** The draft, or an empty one that is not saved. */
-  async read(): Promise<ProfileDraft> {
-    return (await this.find()) ?? emptyDraft();
+  /** The draft; 404 when none was started. */
+  async load(): Promise<ProfileDraft> {
+    const draft = await this.find();
+    if (!draft) throw noDraft();
+    return draft;
   }
 
-  /** Replaces any draft, without reading it: it may be a broken one. */
+  /**
+   * The only way to create a draft. Replaces any, without reading it: it may be
+   * a broken one.
+   */
   async start(from: 'EMPTY' | 'PROFILE'): Promise<ProfileDraftView> {
-    return this.store(
+    const data =
       from === 'EMPTY'
         ? emptyDraft()
-        : draftFromProfile(await this.profiles.get()),
+        : draftFromProfile(await this.profiles.get());
+    await this.write(() =>
+      this.prisma.profileDraft.upsert({
+        where: { id: DRAFT_ID },
+        create: { id: DRAFT_ID, data },
+        update: { data },
+      }),
     );
+    return view(data);
   }
 
+  /**
+   * Writes over the draft, never creating one: published or discarded
+   * meanwhile, it would come back partial and replace the whole profile.
+   */
   async save(input: unknown): Promise<ProfileDraftView> {
-    return this.store(
-      validateWith(ProfileDraftSchema, input, 'Rascunho inválido.'),
+    const data = validateWith(ProfileDraftSchema, input, 'Rascunho inválido.');
+    // An update alone, so that nothing happens between looking and writing.
+    const { count } = await this.write(() =>
+      this.prisma.profileDraft.updateMany({
+        where: { id: DRAFT_ID },
+        data: { data },
+      }),
     );
+    if (count === 0) throw noDraft();
+    return view(data);
   }
 
   async discard(): Promise<void> {
@@ -77,14 +100,6 @@ export class ProfileDraftService {
     );
   }
 
-  private async load(): Promise<ProfileDraft> {
-    const draft = await this.find();
-    if (!draft) {
-      throw new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
-    }
-    return draft;
-  }
-
   private async find(): Promise<ProfileDraft | undefined> {
     const row = await this.prisma.profileDraft.findUnique({
       where: { id: DRAFT_ID },
@@ -104,16 +119,13 @@ export class ProfileDraftService {
     );
   }
 
-  private async store(data: ProfileDraft): Promise<ProfileDraftView> {
-    await writePersonalData(this.logger, 'o rascunho', () =>
-      this.prisma.profileDraft.upsert({
-        where: { id: DRAFT_ID },
-        create: { id: DRAFT_ID, data },
-        update: { data },
-      }),
-    );
-    return view(data);
+  private write<T>(query: () => PromiseLike<T>): Promise<T> {
+    return writePersonalData(this.logger, 'o rascunho', query);
   }
+}
+
+function noDraft(): ApiError {
+  return new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
 }
 
 function view(draft: ProfileDraft): ProfileDraftView {

@@ -83,7 +83,8 @@ export class CvImportService {
     cv: CvImport,
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
-    const { profile } = await this.drafts.read();
+    // Asked before anything is spent on Claude.
+    const { profile } = await this.drafts.load();
     // The text may have been edited: it is hidden again before it leaves.
     const { text, hidden } = hideAgain(
       removeCurriculoTags(cv.text),
@@ -108,8 +109,8 @@ export class CvImportService {
   }
 
   /**
-   * Merges into the draft as it is now: the owner may edit, discard or publish
-   * it while Claude answers. The pairs name items by position, so they only
+   * Merges into the draft as it is now: the owner may edit it while Claude
+   * answers, or discard or publish it, which ends in a 404. The pairs name items by position, so they only
    * hold while the lists sent are the same; otherwise it asks again.
    */
   private async pairAndSave(
@@ -117,11 +118,11 @@ export class CvImportService {
     hidden: Hidden[],
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
-    let draft = await this.drafts.read();
+    let draft = await this.drafts.load();
     for (;;) {
       const sent = pairItems(draft, read);
       const pairs = await this.pair(sent, draft, hidden, signal);
-      draft = await this.drafts.read();
+      draft = await this.drafts.load();
       if (isDeepStrictEqual(pairItems(draft, read), sent)) {
         throwIfCanceled(signal);
         return this.drafts.save(mergeCv(draft, read, pairs));
