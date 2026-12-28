@@ -9,7 +9,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 
-const ApiErrorIssueSchema = z.object({
+export const ApiErrorIssueSchema = z.object({
   path: z.string(),
   message: z.string(),
 });

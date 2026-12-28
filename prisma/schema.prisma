@@ -17,3 +17,10 @@ model Profile {
   data      Json
   updatedAt DateTime @updatedAt
 }
+
+// Rascunho do perfil em revisão: uma linha só (id = 1), apagada ao publicar.
+model ProfileDraft {
+  id        Int      @id @default(1)
+  data      Json
+  updatedAt DateTime @updatedAt
+}

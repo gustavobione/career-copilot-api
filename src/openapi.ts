@@ -6,6 +6,10 @@ import { ApiErrorBodySchema } from './common/api-error.js';
 import { CvTextSchema } from './cv-import/cv-import.service.js';
 import { LlmStatusSchema } from './llm/llm.service.js';
 import { ProfileSchema } from './profile/profile.schema.js';
+import {
+  ProfileDraftSchema,
+  ProfileDraftViewSchema,
+} from './profile-draft/profile-draft.schema.js';
 
 function toOpenApi(schema: z.ZodType): SchemaObject {
   return z.toJSONSchema(schema, { target: 'openapi-3.0' }) as SchemaObject;
@@ -21,6 +25,8 @@ export function setupOpenApi(app: INestApplication): void {
       ...document.components?.schemas,
       // The web app generates its TypeScript types from these components.
       Profile: toOpenApi(ProfileSchema),
+      ProfileDraft: toOpenApi(ProfileDraftSchema),
+      ProfileDraftView: toOpenApi(ProfileDraftViewSchema),
       LlmStatus: toOpenApi(LlmStatusSchema),
       CvText: toOpenApi(CvTextSchema),
       ApiError: toOpenApi(ApiErrorBodySchema),

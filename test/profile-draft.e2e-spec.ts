@@ -1,0 +1,255 @@
+import { type INestApplication, Logger } from '@nestjs/common';
+import request from 'supertest';
+import { createApp } from '../src/app.factory.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  draftFromProfile,
+  emptyDraft,
+} from '../src/profile-draft/profile-draft.schema.js';
+import { resetDb } from './db.js';
+import { expectDocumentedErrors } from './docs.js';
+import { makeProfile } from './fixtures/profile.js';
+
+/** The fixture as a draft, with another name, so a publish is visible. */
+function makeDraft() {
+  const draft = draftFromProfile(makeProfile());
+  draft.profile.identity.name = 'Bia Exemplo';
+  return draft;
+}
+
+describe('Profile draft (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    app = await createApp();
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const http = () => request(app.getHttpServer());
+  const saveProfile = () =>
+    http().put('/profile').send(makeProfile()).expect(200);
+  const start = (from: string) => http().post('/profile-draft').send({ from });
+  const publish = () => http().post('/profile-draft/publish');
+
+  it('GET sem rascunho → 404', async () => {
+    const res = await http().get('/profile-draft').expect(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('POST EMPTY → 201 com o rascunho vazio e as pendências', async () => {
+    const res = await start('EMPTY').expect(201);
+    expect(res.body.draft).toEqual(emptyDraft());
+    expect(res.body.issues.map(({ path }: { path: string }) => path)).toEqual([
+      'identity.name',
+      'identity.location',
+      'identity.email',
+    ]);
+  });
+
+  it('POST PROFILE copia o perfil e substitui o rascunho anterior', async () => {
+    await saveProfile();
+    await start('EMPTY').expect(201);
+
+    const res = await start('PROFILE').expect(201);
+
+    expect(res.body).toEqual({
+      draft: draftFromProfile(makeProfile()),
+      issues: [],
+    });
+    expect(await prisma.profileDraft.count()).toBe(1);
+  });
+
+  it('POST PROFILE sem perfil → 404 e mantém o rascunho', async () => {
+    await http().put('/profile-draft').send(makeDraft()).expect(200);
+
+    const res = await start('PROFILE').expect(404);
+
+    expect(res.body.error.code).toBe('NOT_FOUND');
+    const kept = await http().get('/profile-draft').expect(200);
+    expect(kept.body.draft).toEqual(makeDraft());
+  });
+
+  it('POST com origem desconhecida → 400', async () => {
+    const res = await start('YAML').expect(400);
+    expect(res.body.error.issues[0].path).toBe('from');
+  });
+
+  it('PUT grava o rascunho e GET o devolve como estava, na ordem do schema', async () => {
+    const draft = makeDraft();
+    draft.profile.skills[0].level = '';
+    draft.notes.push({
+      id: 'note-1',
+      itemId: 'skill:Cypress',
+      field: 'level',
+      message: 'Confira.',
+    });
+    draft.files.push({ name: 'qa.pdf', lang: 'pt-BR', variantId: 'qa-pt' });
+
+    const res = await http().put('/profile-draft').send(draft).expect(200);
+    expect(res.body.draft).toEqual(draft);
+    expect(res.body.issues).toEqual([
+      { path: 'skills.0.level', message: 'Preencha este campo.' },
+    ]);
+
+    const saved = await http().get('/profile-draft').expect(200);
+    expect(saved.body).toEqual(res.body);
+    expect(JSON.stringify(saved.body.draft)).toBe(JSON.stringify(draft));
+  });
+
+  it('PUT fora do formato → 400 e mantém o rascunho', async () => {
+    await http().put('/profile-draft').send(makeDraft()).expect(200);
+
+    const res = await http()
+      .put('/profile-draft')
+      .send({ ...makeDraft(), extra: true })
+      .expect(400);
+    expect(res.body.error.message).toBe('Rascunho inválido.');
+
+    const saved = await http().get('/profile-draft').expect(200);
+    expect(saved.body.draft).toEqual(makeDraft());
+  });
+
+  it('DELETE → 204, mesmo sem rascunho', async () => {
+    await start('EMPTY').expect(201);
+
+    await http().delete('/profile-draft').expect(204);
+    await http().delete('/profile-draft').expect(204);
+    await http().get('/profile-draft').expect(404);
+  });
+
+  it('publicar sem rascunho → 404', async () => {
+    await publish().expect(404);
+  });
+
+  it('publicar incompleto → 400 com as pendências e nada muda', async () => {
+    await saveProfile();
+    const draft = makeDraft();
+    draft.profile.skills[0].level = '';
+    await http().put('/profile-draft').send(draft).expect(200);
+
+    const res = await publish().expect(400);
+
+    expect(res.body.error).toEqual({
+      code: 'VALIDATION_ERROR',
+      message: 'O rascunho ainda tem pendências.',
+      issues: [{ path: 'skills.0.level', message: 'Preencha este campo.' }],
+    });
+    const profile = await http().get('/profile').expect(200);
+    expect(profile.body).toEqual(makeProfile());
+    await http().get('/profile-draft').expect(200);
+  });
+
+  it('publicar completo → 200, troca o perfil e apaga o rascunho', async () => {
+    await saveProfile();
+    await http().put('/profile-draft').send(makeDraft()).expect(200);
+
+    const res = await publish().expect(200);
+
+    const expected = makeProfile();
+    expected.identity.name = 'Bia Exemplo';
+    expect(res.body).toEqual(expected);
+    const profile = await http().get('/profile').expect(200);
+    expect(profile.body).toEqual(expected);
+    await http().get('/profile-draft').expect(404);
+  });
+
+  it('se o rascunho não puder ser apagado, o perfil não muda', async () => {
+    await saveProfile();
+    await http().put('/profile-draft').send(makeDraft()).expect(200);
+    await prisma.$executeRawUnsafe(
+      `CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql
+       AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`,
+    );
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER refuse_delete BEFORE DELETE ON "ProfileDraft"
+       EXECUTE FUNCTION refuse_delete()`,
+    );
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    try {
+      await publish().expect(500);
+    } finally {
+      await prisma.$executeRawUnsafe('DROP FUNCTION refuse_delete CASCADE');
+      log.mockRestore();
+    }
+
+    const profile = await http().get('/profile').expect(200);
+    expect(profile.body).toEqual(makeProfile());
+  });
+
+  it('rascunho salvo fora do schema → 500 sem logar valores, e dá para recomeçar', async () => {
+    const data = { profile: { identity: { name: 'Ana Exemplo' } } };
+    await prisma.profileDraft.create({ data: { id: 1, data } });
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    const res = await http().get('/profile-draft').expect(500);
+    await publish().expect(500);
+
+    expect(res.body.error).toEqual({
+      code: 'INTERNAL',
+      message:
+        'O rascunho salvo não segue o formato atual. Descarte-o e comece de novo.',
+    });
+    const logged = log.mock.calls.flat().map(String).join('\n');
+    expect(logged).toContain('profile.identity.email');
+    expect(logged).not.toContain('Ana Exemplo');
+    log.mockRestore();
+
+    await start('EMPTY').expect(201);
+    await prisma.profileDraft.update({ where: { id: 1 }, data: { data } });
+    await http().delete('/profile-draft').expect(204);
+  });
+
+  it('GET /docs-json descreve os componentes e as rotas do rascunho', async () => {
+    const { body } = await http().get('/docs-json').expect(200);
+    const { ProfileDraft, ProfileDraftView } = body.components.schemas;
+    const draft = ProfileDraft.properties.profile.properties;
+    const experience = draft.experiences.items.properties;
+
+    expect(draft.skills.items.properties.level.enum).toEqual([
+      '',
+      'BASICO',
+      'INTERMEDIARIO',
+      'AVANCADO',
+    ]);
+    expect(experience.end).toEqual({ type: 'string', nullable: true });
+    expect(draft.targets.properties.salaryMin.nullable).toBe(true);
+    expect(
+      Object.keys(experience.translations.properties.en.properties),
+    ).toEqual(['role', 'context']);
+    expect(experience.translations.required).toEqual(['en']);
+    expect(ProfileDraftView.required).toEqual(['draft', 'issues']);
+
+    const json = (content: { content: Record<string, { schema: unknown }> }) =>
+      content.content['application/json'].schema;
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+    const { get, post, put, delete: remove } = body.paths['/profile-draft'];
+    const publishing = body.paths['/profile-draft/publish'].post;
+    expect(json(get.responses['200'])).toEqual(ref('ProfileDraftView'));
+    expect(json(post.responses['201'])).toEqual(ref('ProfileDraftView'));
+    expect(json(put.responses['200'])).toEqual(ref('ProfileDraftView'));
+    expect(json(put.requestBody)).toEqual(ref('ProfileDraft'));
+    expect(json(post.requestBody)).toMatchObject({ required: ['from'] });
+    expect(remove.responses['204']).toBeDefined();
+    expect(json(publishing.responses['200'])).toEqual(ref('Profile'));
+    expectDocumentedErrors(get.responses, ['404', 'default']);
+    expectDocumentedErrors(post.responses, ['400', '404', 'default']);
+    expectDocumentedErrors(put.responses, ['400', 'default']);
+    expectDocumentedErrors(remove.responses, ['default']);
+    expectDocumentedErrors(publishing.responses, ['400', '404', 'default']);
+  });
+});

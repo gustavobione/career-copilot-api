@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { HealthModule } from './health/health.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { ProfileDraftModule } from './profile-draft/profile-draft.module.js';
 import { ResumeModule } from './resume/resume.module.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
 import { ScoutModule } from './scout/scout.module.js';
@@ -17,6 +18,7 @@ import { CvImportModule } from './cv-import/cv-import.module.js';
   imports: [
     HealthModule,
     ProfileModule,
+    ProfileDraftModule,
     ResumeModule,
     OpportunitiesModule,
     ScoutModule,

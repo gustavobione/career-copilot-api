@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ApiError } from '../common/api-error.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type Profile,
@@ -38,9 +39,13 @@ export class ProfileService {
     );
   }
 
-  async save(input: unknown): Promise<Profile> {
+  /** `db` lets a caller save inside its own transaction. */
+  async save(
+    input: unknown,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Profile> {
     const profile = validateProfile(input);
-    await this.prisma.profile.upsert({
+    await db.profile.upsert({
       where: { id: PROFILE_ID },
       create: { id: PROFILE_ID, data: profile },
       update: { data: profile },
