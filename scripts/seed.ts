@@ -38,7 +38,10 @@ async function seed(path: string | undefined): Promise<void> {
   // No Nest DI here: tsx does not emit decorator metadata.
   const prisma = new PrismaService();
   try {
-    if (!path && (await prisma.profile.count()) > 0) {
+    // Asked even when replacing: a stopped database has to fail here, with its
+    // own error, which the save would turn into a generic one.
+    const profiles = await prisma.profile.count();
+    if (!path && profiles > 0) {
       console.error(
         'Já existe um perfil cadastrado; nada foi alterado. ' +
           'Para substituir: npm run seed -- caminho/do/perfil.yaml',
