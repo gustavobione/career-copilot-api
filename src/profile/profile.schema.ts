@@ -35,6 +35,7 @@ const Project = z.strictObject({
 
 const Skill = z.strictObject({
   name: z.string(),
+  nameEn: z.string().min(1).optional(), // only when the name is Portuguese
   category: z.enum([
     'FRONT',
     'BACK',
@@ -58,6 +59,13 @@ const Education = z.strictObject({
   start: YearMonth,
   end: YearMonth.nullable(),
   status: z.enum(['CONCLUIDO', 'EM_ANDAMENTO', 'TRANCADO']),
+});
+
+const Language = z.strictObject({
+  name: z.string(),
+  nameEn: z.string().min(1).optional(),
+  level: z.string(),
+  levelEn: z.string().min(1).optional(),
 });
 
 const Variant = z.strictObject({
@@ -98,9 +106,7 @@ export const ProfileSchema = z
     projects: z.array(Project).default([]),
     skills: z.array(Skill),
     education: z.array(Education).default([]),
-    languages: z
-      .array(z.strictObject({ name: z.string(), level: z.string() }))
-      .default([]),
+    languages: z.array(Language).default([]),
     variants: z.array(Variant).default([]),
   })
   .superRefine((profile, ctx) => {

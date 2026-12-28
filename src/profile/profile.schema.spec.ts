@@ -161,6 +161,27 @@ describe('validateProfile', () => {
     ]);
   });
 
+  it('aceita a tradução de idiomas e skills', () => {
+    const profile = makeProfile();
+    Object.assign(profile.languages[0], {
+      nameEn: 'Portuguese',
+      levelEn: 'Native',
+    });
+    Object.assign(profile.skills[0], { nameEn: 'Cypress tests' });
+    expect(validateProfile(profile)).toEqual(profile);
+  });
+
+  it('rejeita tradução vazia de idiomas e skills', () => {
+    const profile = makeProfile();
+    Object.assign(profile.skills[0], { nameEn: '' });
+    Object.assign(profile.languages[0], { nameEn: '', levelEn: '' });
+    expect(pathsOf(profile)).toEqual([
+      'skills.0.nameEn',
+      'languages.0.nameEn',
+      'languages.0.levelEn',
+    ]);
+  });
+
   it('rejeita end antes de start', () => {
     const profile = makeProfile();
     profile.experiences[1].end = '2022-02';
@@ -212,6 +233,20 @@ describe('examples/profile.example.yaml', () => {
     expect(load().variants.map((v) => [v.id, v.lang])).toEqual([
       ['qa-pt', 'pt'],
       ['front-en', 'en'],
+    ]);
+  });
+
+  it('traduz os idiomas e as skills com nome em português', () => {
+    const { languages, skills } = load();
+    expect(languages.map((l) => [l.nameEn, l.levelEn])).toEqual([
+      ['Portuguese', 'Native'],
+      ['English', 'Intermediate'],
+    ]);
+    expect(
+      skills.flatMap((s) => (s.nameEn ? [[s.name, s.nameEn]] : [])),
+    ).toEqual([
+      ['Testes manuais', 'Manual testing'],
+      ['Acessibilidade', 'Accessibility'],
     ]);
   });
 

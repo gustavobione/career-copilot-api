@@ -86,6 +86,7 @@ skills:
     category: QA
     level: AVANCADO
   - name: Testes manuais
+    nameEn: Manual testing
     category: QA
     level: AVANCADO
   - name: Testing Library
@@ -106,6 +107,7 @@ skills:
     category: FRONT
     level: INTERMEDIARIO
   - name: Acessibilidade
+    nameEn: Accessibility
     category: DESIGN
     level: BASICO
   - name: GitHub Actions
@@ -127,9 +129,13 @@ education:
 
 languages:
   - name: Português
+    nameEn: Portuguese
     level: Nativo
+    levelEn: Native
   - name: Inglês
+    nameEn: English
     level: Intermediário
+    levelEn: Intermediate
 
 variants:
   - id: qa-pt
