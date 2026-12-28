@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ApiError } from '../src/common/api-error.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ProfileService } from '../src/profile/profile.service.js';
 
@@ -17,6 +18,20 @@ const examplePath = resolve(
 // Same .env loading as src/main.ts.
 if (existsSync('.env')) {
   process.loadEnvFile('.env');
+}
+
+/** A mistake of whoever runs the script: the message alone is enough. */
+function fail(message: string): void {
+  console.error(message);
+  process.exitCode = 1;
+}
+
+function readYaml(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    fail(`Não consegui ler o arquivo: ${file}`);
+  }
 }
 
 async function seed(path: string | undefined): Promise<void> {
@@ -32,11 +47,21 @@ async function seed(path: string | undefined): Promise<void> {
       return;
     }
     const file = path ? resolve(path) : examplePath;
-    const profile = await new ProfileService(prisma).importYaml(
-      readFileSync(file, 'utf8'),
-    );
+    const yaml = readYaml(file);
+    if (yaml === undefined) return;
+    const profile = await new ProfileService(prisma).importYaml(yaml);
     console.log(`Perfil de ${profile.identity.name} salvo.`);
   } catch (error) {
+    // P1001: nothing answers at the address in DATABASE_URL.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P1001'
+    ) {
+      fail(
+        'Não consegui acessar o banco. Ele está rodando? Suba com: npm run db:up',
+      );
+      return;
+    }
     if (!(error instanceof ApiError)) throw error;
     console.error(error.message);
     for (const issue of error.issues ?? []) {
