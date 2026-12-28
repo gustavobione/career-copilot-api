@@ -13,7 +13,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "oxlint --type-aware src/ test/",
+    "lint": "oxlint --type-aware src/ test/ scripts/",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
@@ -25,6 +25,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "typecheck": "tsc --noEmit",
+    "seed": "tsx scripts/seed.ts",
     "postinstall": "prisma generate",
     "predev": "docker compose up -d --wait && prisma migrate deploy",
     "dev": "nest start --watch"
