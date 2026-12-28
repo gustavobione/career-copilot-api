@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { ApiError } from '../common/api-error.js';
 import { makeProfile } from '../../test/fixtures/profile.js';
-import { ProfileSchema, validateProfile } from './profile.schema.js';
+import {
+  type Profile,
+  ProfileSchema,
+  validateProfile,
+} from './profile.schema.js';
 import { parseProfileYaml, stringifyProfileYaml } from './profile.yaml.js';
 
 function errorOf(input: unknown): ApiError {
@@ -282,6 +286,40 @@ describe('validateProfile', () => {
       expect(validateProfile(profile).education[0].end).toBe(end);
     },
   );
+
+  const urlFields = {
+    'identity.links.0.url': (profile: Profile, url: string) => {
+      profile.identity.links = [{ label: 'Site', url }];
+    },
+    'projects.0.url': (profile: Profile, url: string) => {
+      profile.projects[0].url = url;
+    },
+    'variants.0.sourceDocUrl': (profile: Profile, url: string) => {
+      profile.variants[0].sourceDocUrl = url;
+    },
+  };
+
+  describe.each(Object.entries(urlFields))('%s', (path, setUrl) => {
+    it.each([
+      'javascript:alert(1)',
+      'mailto:ana@example.com',
+      'ftp://example.com',
+    ])('rejeita %s', (url) => {
+      const profile = makeProfile();
+      setUrl(profile, url);
+      expect(errorOf(profile).code).toBe('VALIDATION_ERROR');
+      expect(pathsOf(profile)).toEqual([path]);
+    });
+
+    it.each(['http://example.com/a', 'https://example.com/a'])(
+      'aceita %s',
+      (url) => {
+        const profile = makeProfile();
+        setUrl(profile, url);
+        expect(() => validateProfile(profile)).not.toThrow();
+      },
+    );
+  });
 
   it('aceita end igual a start', () => {
     const profile = makeProfile();

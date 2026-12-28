@@ -8,6 +8,8 @@ import {
 
 const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Id = z.string().regex(/^[a-z0-9-]+$/); // slug, e.g. "acme-qa-1"
+// Links end up in an href, so no `javascript:` and the like.
+const WebUrl = z.url({ protocol: /^https?$/ });
 
 /**
  * The optional `translations` block: one entry per non-base language, with the
@@ -55,7 +57,7 @@ const Experience = z.strictObject({
 const Project = z.strictObject({
   id: Id,
   name: z.string(),
-  url: z.url().optional(),
+  url: WebUrl.optional(),
   description: z.string(),
   translations: translations('description'),
   bullets: z.array(Bullet).default([]),
@@ -103,7 +105,7 @@ const Variant = z.strictObject({
   summary: z.string(), // in the variant's language
   bulletIds: z.array(Id).min(1), // order = order in the resume
   skillNames: z.array(z.string()).min(1),
-  sourceDocUrl: z.url().optional(), // source Google Docs link
+  sourceDocUrl: WebUrl.optional(), // source Google Docs link
 });
 
 export const ProfileSchema = z
@@ -114,7 +116,7 @@ export const ProfileSchema = z
       email: z.email(),
       phone: z.string().optional(),
       links: z
-        .array(z.strictObject({ label: z.string(), url: z.url() }))
+        .array(z.strictObject({ label: z.string(), url: WebUrl }))
         .default([]),
     }),
     targets: z.strictObject({

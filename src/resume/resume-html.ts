@@ -250,9 +250,7 @@ function list(items: string[], className?: string): string {
 
 /** The visible text is the URL itself, without protocol and trailing slash. */
 function renderLink(url: string): string {
-  const text = url
-    .replace(/^[a-z][a-z0-9+.-]*:(\/\/)?/i, '')
-    .replace(/\/+$/, '');
+  const text = url.replace(/^https?:\/*/i, '').replace(/\/+$/, '');
   return `<a href="${escapeHtml(url)}">${escapeHtml(text)}</a>`;
 }
 
