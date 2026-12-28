@@ -5,14 +5,14 @@ import { ApiError } from '../common/api-error.js';
 const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Id = z.string().regex(/^[a-z0-9-]+$/); // slug, e.g. "acme-qa-1"
 
-const Bullet = z.object({
+const Bullet = z.strictObject({
   id: Id,
   text: z.string().min(1), // PT
   textEn: z.string().min(1).optional(),
   skills: z.array(z.string()).default([]), // names that exist in skills[]
 });
 
-const Experience = z.object({
+const Experience = z.strictObject({
   id: Id,
   company: z.string(),
   role: z.string(),
@@ -25,7 +25,7 @@ const Experience = z.object({
   bullets: z.array(Bullet).min(1),
 });
 
-const Project = z.object({
+const Project = z.strictObject({
   id: Id,
   name: z.string(),
   url: z.url().optional(),
@@ -34,7 +34,7 @@ const Project = z.object({
   bullets: z.array(Bullet).default([]),
 });
 
-const Skill = z.object({
+const Skill = z.strictObject({
   name: z.string(),
   category: z.enum([
     'FRONT',
@@ -50,7 +50,7 @@ const Skill = z.object({
   aliases: z.array(z.string()).default([]), // e.g. "Next" for "Next.js"
 });
 
-const Education = z.object({
+const Education = z.strictObject({
   id: Id,
   institution: z.string(),
   course: z.string(),
@@ -61,7 +61,7 @@ const Education = z.object({
   status: z.enum(['CONCLUIDO', 'EM_ANDAMENTO', 'TRANCADO']),
 });
 
-const Variant = z.object({
+const Variant = z.strictObject({
   id: Id,
   name: z.string(), // e.g. "QA PT"
   lang: z.enum(['pt', 'en']),
@@ -73,15 +73,17 @@ const Variant = z.object({
 });
 
 export const ProfileSchema = z
-  .object({
-    identity: z.object({
+  .strictObject({
+    identity: z.strictObject({
       name: z.string(),
       location: z.string(),
       email: z.email(),
       phone: z.string().optional(),
-      links: z.array(z.object({ label: z.string(), url: z.url() })).default([]),
+      links: z
+        .array(z.strictObject({ label: z.string(), url: z.url() }))
+        .default([]),
     }),
-    targets: z.object({
+    targets: z.strictObject({
       roles: z.array(z.string()).default([]),
       contracts: z
         .array(z.enum(['CLT', 'PJ', 'ESTAGIO', 'FREELA']))
@@ -98,7 +100,7 @@ export const ProfileSchema = z
     skills: z.array(Skill),
     education: z.array(Education).default([]),
     languages: z
-      .array(z.object({ name: z.string(), level: z.string() }))
+      .array(z.strictObject({ name: z.string(), level: z.string() }))
       .default([]),
     variants: z.array(Variant).default([]),
   })

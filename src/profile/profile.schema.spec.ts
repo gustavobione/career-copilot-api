@@ -3,6 +3,7 @@ import { parse } from 'yaml';
 import { ApiError } from '../common/api-error.js';
 import { makeProfile } from '../../test/fixtures/profile.js';
 import { ProfileSchema, validateProfile } from './profile.schema.js';
+import { parseProfileYaml, stringifyProfileYaml } from './profile.yaml.js';
 
 function errorOf(input: unknown): ApiError {
   try {
@@ -40,6 +41,28 @@ describe('validateProfile', () => {
         path: 'identity.email',
         message: 'Formato do endereço de e-mail inválido',
       },
+    ]);
+  });
+
+  it('rejeita campo desconhecido em objeto aninhado', () => {
+    const profile = makeProfile();
+    Object.assign(profile.experiences[0].bullets[0], { textEN: 'Tested.' });
+    const error = errorOf(profile);
+    expect(error.getStatus()).toBe(400);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.issues).toEqual([
+      {
+        path: 'experiences.0.bullets.0',
+        message: 'Chave inválida: "textEN"',
+      },
+    ]);
+  });
+
+  it('rejeita campo desconhecido na raiz', () => {
+    const error = errorOf({ ...makeProfile(), extra: 1 });
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.issues).toEqual([
+      { path: '(raiz)', message: 'Chave inválida: "extra"' },
     ]);
   });
 
@@ -160,6 +183,10 @@ describe('examples/profile.example.yaml', () => {
       ['qa-pt', 'pt'],
       ['front-en', 'en'],
     ]);
+  });
+
+  it('sobrevive à ida e volta em YAML', () => {
+    expect(parseProfileYaml(stringifyProfileYaml(load()))).toEqual(load());
   });
 
   it('tem textEn em todos os bullets da variante em inglês', () => {
