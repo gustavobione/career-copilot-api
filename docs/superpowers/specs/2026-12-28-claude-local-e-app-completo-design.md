@@ -1,6 +1,6 @@
 # career-copilot — Claude do dono e app completo — Design
 
-> Data: 28/12/2026 · Status: aguardando aprovação do dono
+> Data: 28/12/2026 · Status: aprovado pelo dono em 28/12/2026
 > Complementa `2026-12-21-career-copilot-design.md`. Onde os dois divergem, vale este.
 
 ## 1. Intenção
