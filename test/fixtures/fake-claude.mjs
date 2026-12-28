@@ -1,5 +1,6 @@
 // Stands in for Claude Code (point CLAUDE_PATH here). Answers `auth status`
-// and `-p`, controlled by:
+// and `-p`. Like the real program, `-p` fails on a `--json-schema` that is not
+// draft-07. Controlled by:
 //   FAKE_LLM_AUTH      plan (default) | logged_out | console
 //   FAKE_LLM_REPLIES   JSON list, or path to a file with one: one item per `-p`
 //                      call, the last one repeating (needs FAKE_LLM_LOG to
@@ -37,6 +38,20 @@ function previousPrompts() {
   }
 }
 
+// The message the real program prints for a schema it can't use, if any.
+function schemaError() {
+  const flag = args.indexOf('--json-schema');
+  if (flag === -1) return undefined;
+  const prefix = 'Error: --json-schema is not a valid JSON Schema';
+  try {
+    const { $schema } = JSON.parse(args[flag + 1]);
+    if (!$schema || /draft-07/.test($schema)) return undefined;
+    return `${prefix}: no schema with key or ref "${$schema}"`;
+  } catch {
+    return prefix;
+  }
+}
+
 function finish(stdout, exitCode) {
   log({ kind, event: 'end', pid: process.pid });
   process.stdout.write(stdout);
@@ -60,7 +75,11 @@ log({
   cwdFiles: readdirSync(process.cwd()),
 });
 
-if (kind === 'auth') {
+const badSchema = schemaError();
+if (badSchema) {
+  process.stderr.write(`${badSchema}\n`);
+  finish('', 1);
+} else if (kind === 'auth') {
   const mode = env.FAKE_LLM_AUTH || 'plan';
   const loggedIn = mode !== 'logged_out';
   const status = {

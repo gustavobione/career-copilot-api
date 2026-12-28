@@ -151,7 +151,8 @@ export class LlmService implements OnModuleDestroy {
       '--output-format',
       'json',
       '--json-schema',
-      JSON.stringify(z.toJSONSchema(task.schema)),
+      // The program rejects Zod's default draft (2020-12).
+      JSON.stringify(z.toJSONSchema(task.schema, { target: 'draft-7' })),
       '--system-prompt',
       task.prompt,
     ];
@@ -178,6 +179,10 @@ export class LlmService implements OnModuleDestroy {
       } else if (reply) {
         throwIfAccountProblem(reply);
       }
+      // Only the number: the program's output may quote the input.
+      this.logger.warn(
+        `Claude attempt ${attempt} gave no usable answer (exit code ${run.code})`,
+      );
     }
     throw new ApiError(
       502,

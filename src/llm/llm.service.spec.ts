@@ -94,7 +94,9 @@ describe('LlmService', () => {
     const [call] = starts('prompt');
     expect(call.input).toBe('texto secreto do CV');
     expect(call.args.join(' ')).not.toContain('texto secreto');
-    const schema = JSON.stringify(z.toJSONSchema(task.schema));
+    const schema = JSON.stringify(
+      z.toJSONSchema(task.schema, { target: 'draft-7' }),
+    );
     // prettier-ignore
     expect(call.args).toEqual([
       '-p',
@@ -285,6 +287,19 @@ describe('LlmService', () => {
     });
     expect(starts('prompt')).toHaveLength(1);
     expect(isAlive(starts('prompt')[0].pid)).toBe(false);
+  });
+
+  it('registra o código de saída quando não vem JSON', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    replies({ raw: 'texto secreto quebrado' }, ok);
+
+    await service.run(task, 'texto');
+
+    expect(warn.mock.calls).toEqual([
+      ['Claude attempt 1 gave no usable answer (exit code 1)'],
+    ]);
   });
 
   it('o log não contém a entrada nem a saída', async () => {
