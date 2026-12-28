@@ -110,7 +110,9 @@ function baseName(cv: ReadCv, draft: ProfileDraft): string {
   const words = cv.fileName
     .normalize('NFC')
     .replace(/\.[a-z0-9]{1,4}$/i, '')
-    .replace(/\[[^\]]*\]/g, ' ')
+    // "(1)" at the end is the browser's copy of a download.
+    .replace(/(\s*\(\d+\))+\s*$/, '')
+    .replace(/\[[^\]]*\]|[()]/g, ' ')
     .replace(/_/g, ' ')
     .replace(/(?<![\p{L}\p{N}])pt[\s-]?br(?![\p{L}\p{N}])/giu, ' ')
     .replace(/[\p{L}\p{N}]+/gu, (word) =>
@@ -118,7 +120,7 @@ function baseName(cv: ReadCv, draft: ProfileDraft): string {
     )
     // What is left of the separators around the words dropped.
     .replace(/\.(?![\p{L}\p{N}])/gu, ' ')
-    .replace(/[-–—|,;()]*\s[-–—|,;()\s]*/g, ' ')
+    .replace(/[-–—|,;]*\s[-–—|,;\s]*/g, ' ')
     .split(' ')
     .filter(Boolean);
   while (words.length && CONNECTORS.has(fold(words[0]))) words.shift();

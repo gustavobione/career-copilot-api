@@ -113,10 +113,10 @@ function mentions(bullet: Bullet, skill: Skill): boolean {
   ].filter(Boolean);
   return names.some((name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // "C" is not in "C#" or "C++". Short names are words too when written in
+    // "C" is not in "C#" or "C++", nor "R" in "R$". Short names are words too when written in
     // another case ("go", "next"), so they are taken as written.
     const word = new RegExp(
-      `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}+#])`,
+      `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}+#$])`,
       name.length <= 4 ? 'u' : 'iu',
     );
     return texts.some((text) => word.test(text));

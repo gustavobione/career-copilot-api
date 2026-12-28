@@ -12,7 +12,12 @@ import { matchSkills } from './skills.js';
 // with Portuguese items of the draft.
 
 /** A text of the CV without a match; `parent` is where a bullet is. */
-type Source = PairItem & { match: Match; parent?: Match };
+type Source = PairItem & {
+  match: Match;
+  parent?: Match;
+  /** The only items it may take, when its kind does not say enough. */
+  candidates?: object[];
+};
 /** A Portuguese item of the draft; `parent` is where a bullet is. */
 type Target = PairItem & { item: object; parent?: object };
 
@@ -41,24 +46,30 @@ function sourcesOf(matches: CvMatches): Source[] {
     kind: PairItem['kind'],
     text: string,
     match: Match,
-    parent?: Match,
+    { parent, candidates }: Pick<Source, 'parent' | 'candidates'> = {},
   ) => {
     if (match.found || !text) return;
     const id = `en${sources.length + 1}`;
-    sources.push({ id, kind, text, match, parent });
+    sources.push({ id, kind, text, match, parent, candidates });
   };
-  // A bullet of a new experience has nothing to pair with; a project may still
-  // be paired, and its bullets with it.
+  // A bullet of a new experience has nothing to pair with; an experience or a
+  // project may still be paired, and its bullets with it.
   for (const experience of matches.experiences) {
-    if (!experience.found) continue;
+    if (!experience.found && !experience.candidates) continue;
     for (const bullet of experience.bullets) {
-      add('bullet', bullet.read, bullet, experience);
+      add('bullet', bullet.read, bullet, { parent: experience });
     }
   }
   for (const project of matches.projects) {
     for (const bullet of project.bullets) {
-      add('bullet', bullet.read, bullet, project);
+      add('bullet', bullet.read, bullet, { parent: project });
     }
+  }
+  for (const experience of matches.experiences) {
+    const { candidates, read } = experience;
+    if (!candidates) continue;
+    const text = joined(' — ', read.role, read.company);
+    add('experience', text, experience, { candidates });
   }
   for (const project of matches.projects) {
     const { name, description } = project.read;
@@ -105,15 +116,30 @@ function targetsOf({ profile }: ProfileDraft, matches: CvMatches): Target[] {
     const id = `pt${targets.length + 1}`;
     targets.push({ id, kind, text, item, parent });
   };
-  const experiences = profile.experiences.filter((e) => taken.has(e));
+  const candidates = new Set<object>(
+    matches.experiences.flatMap((match) => match.candidates ?? []),
+  );
+  const experiences = profile.experiences.filter(
+    (e) => taken.has(e) || candidates.has(e),
+  );
   for (const parent of [...experiences, ...profile.projects]) {
     for (const bullet of parent.bullets) {
       add('bullet', bullet.text, bullet, bullet.text, parent);
     }
   }
+  for (const experience of profile.experiences) {
+    if (!candidates.has(experience)) continue;
+    const { role, company } = experience;
+    add('experience', joined(' — ', role, company), experience, role);
+  }
   for (const project of profile.projects) {
-    const { name, description } = project;
-    add('project', joined(': ', name, description), project, description);
+    const { name, description, translations } = project;
+    // Without a description, the name of one no English CV described.
+    const untranslated = Object.values(translations).every(
+      (t) => !t.description,
+    );
+    const portuguese = description || (untranslated ? name : '');
+    add('project', joined(': ', name, description), project, portuguese);
   }
   for (const skill of profile.skills) {
     add('skill', skill.name, skill, skill.name);
@@ -161,6 +187,7 @@ export function applyPairs(
   const used = new Set<object>();
   for (const { from, to } of chosen) {
     if (from.match.found || used.has(to.item)) continue;
+    if (from.candidates && !from.candidates.includes(to.item)) continue;
     if (from.kind === 'bullet' && from.parent?.found !== to.parent) continue;
     from.match.found = to.item;
     used.add(to.item);

@@ -20,9 +20,7 @@ export function mergeIdentity({ draft, cv }: Merge): void {
     }
   }
   const ofProjects = new Set(
-    [...projects, ...cv.read.projects].flatMap(({ url }) =>
-      url ? [key(url)] : [],
-    ),
+    projects.flatMap(({ url }) => (url ? [key(url)] : [])),
   );
   identity.links = identity.links.filter(
     ({ url }) => !ofProjects.has(key(url)),

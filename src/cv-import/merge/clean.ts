@@ -11,35 +11,47 @@ function blankToNull(value: unknown): unknown {
   );
 }
 
-/** One entry per key, the first; `join` adds what a repeated one brings. */
-function unique<T>(
+/** One entry per key, the first, completed with what its repeats bring. */
+function unique<T extends object>(
   entries: T[],
   keyOf: (entry: T) => string,
-  join?: (first: T, repeated: T) => void,
 ): T[] {
   const byKey = new Map<string, T>();
   for (const entry of entries) {
     const key = keyOf(entry);
     const first = byKey.get(key);
-    if (first) join?.(first, entry);
-    else byKey.set(key, entry);
+    if (first) complete(first, entry);
+    else byKey.set(key, { ...entry });
   }
   return [...byKey.values()];
+}
+
+/** Fills the nulls of the first entry and joins the bullets. */
+function complete<T extends object>(first: T, repeated: T): void {
+  const target = first as Record<string, unknown>;
+  for (const [key, value] of Object.entries(repeated)) {
+    if (key === 'bullets') {
+      target[key] = texts([
+        ...(target[key] as string[]),
+        ...(value as string[]),
+      ]);
+    } else {
+      target[key] ??= value;
+    }
+  }
 }
 
 const keyOf = (...parts: (string | null)[]) =>
   parts.map((part) => fold(part ?? '')).join('|');
 
 /** Blank bullets come as null. */
-const texts = (bullets: (string | null)[]) =>
-  unique(
-    bullets.filter((text) => text !== null),
-    fold,
-  );
-
-const joinBullets = (first: { bullets: string[] }, next: typeof first) => {
-  first.bullets = texts([...first.bullets, ...next.bullets]);
-};
+function texts(bullets: (string | null)[]): string[] {
+  const byText = new Map<string, string>();
+  for (const text of bullets) {
+    if (text !== null && !byText.has(fold(text))) byText.set(fold(text), text);
+  }
+  return [...byText.values()];
+}
 
 type Named<T> = T & { name: string };
 
@@ -66,20 +78,32 @@ export function cleanRead(answer: CvRead): CleanRead {
   }));
   return {
     ...read,
+    // Entries with nothing to be named by are only repeats when their bullets
+    // are the same too: an empty key never equals another.
     experiences: unique(
       experiences.filter((e) => e.company || e.role || e.bullets.length),
-      (e) => keyOf(e.company, cleanDate(e.start), e.role),
-      joinBullets,
+      (e) =>
+        e.company || e.role
+          ? keyOf(e.company, cleanDate(e.start), e.role)
+          : keyOf('bullets', ...e.bullets),
     ),
     projects: unique(
       projects.filter((p) => p.name || p.description || p.bullets.length),
-      (p) => keyOf(p.name),
-      joinBullets,
+      (p) => {
+        if (p.name) return keyOf('name', p.name);
+        if (p.description) return keyOf('description', p.description);
+        return keyOf('bullets', ...p.bullets);
+      },
     ),
     skills: named(read.skills),
     education: unique(
       read.education.filter((e) => e.institution || e.course),
-      (e) => keyOf(e.institution, e.course),
+      (e) =>
+        keyOf(
+          e.institution,
+          e.course,
+          e.institution && e.course ? null : cleanDate(e.start),
+        ),
     ),
     languages: named(read.languages),
   };

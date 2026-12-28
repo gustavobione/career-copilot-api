@@ -15,6 +15,7 @@ import {
   type Merge,
   newId,
   same,
+  sameDate,
   write,
 } from './shared.js';
 
@@ -32,14 +33,12 @@ export function matchEducation(
 ): EducationMatch[] {
   return read.map((entry) => {
     const course = entry.course ?? '';
+    const institution = entry.institution ?? '';
     const start = cleanDate(entry.start);
     const found = draft.profile.education.find((education) => {
-      const sameSchool = same(education.institution, entry.institution ?? '');
-      if (sameSchool && same(education.course, course)) return true;
-      // The school's name may be translated too: then the start has to agree.
-      return (
+      const sameSchool = same(education.institution, institution);
+      const translated =
         !!language &&
-        (sameSchool || (start !== '' && education.start === start)) &&
         isTranslation(
           draft,
           language,
@@ -47,7 +46,19 @@ export function matchEducation(
           'course',
           education.id,
           course,
-        )
+        );
+      // The school's name may be translated too: then the start has to agree.
+      if (translated && !sameSchool) {
+        return start !== '' && education.start === start;
+      }
+      if (!sameSchool || !(translated || same(education.course, course))) {
+        return false;
+      }
+      // With the school or the course missing, the other one and the start
+      // have to tell.
+      return (
+        (institution !== '' && course !== '') ||
+        sameDate(education.start, start)
       );
     });
     return { read: entry, found };
@@ -64,7 +75,12 @@ export function mergeEducation(merge: Merge, match: EducationMatch): void {
   education.status ||= read.status ?? '';
   fillStart(merge, education, cleanDate(read.start));
   const end = cleanDate(read.end);
-  const ongoing = !end && education.status === 'EM_ANDAMENTO';
+  // Ongoing does not contradict the expected end of an ongoing course, and
+  // does not make a finished course with no end a current one.
+  const ongoing =
+    !end &&
+    read.status === 'EM_ANDAMENTO' &&
+    (education.status === 'EM_ANDAMENTO' ? !education.end : !!education.end);
   fillEnd(merge, education, ongoing ? null : end);
 }
 

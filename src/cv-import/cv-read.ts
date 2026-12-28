@@ -72,7 +72,8 @@ export type Pairs = z.infer<typeof PairsSchema>;
 /** A text to be matched with its translation. */
 export type PairItem = {
   id: string;
-  kind: 'bullet' | 'project' | 'skill' | 'education' | 'language';
+  kind:
+    'bullet' | 'experience' | 'project' | 'skill' | 'education' | 'language';
   text: string;
 };
 

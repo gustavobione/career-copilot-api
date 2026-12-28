@@ -1180,6 +1180,379 @@ describe('mergeCv', () => {
   });
 });
 
+describe('two roles that started together', () => {
+  const job = (role: string, bullet: string) =>
+    experience({ role, start: '2024', bullets: [bullet] });
+  const roles = (draft: ProfileDraft) =>
+    draft.profile.experiences.map((e) => [
+      e.role,
+      e.translations.en.role,
+      ...e.bullets.map((b) => [b.text, b.translations.en.text].join('|')),
+    ]);
+  const portuguese = () =>
+    cv({
+      experiences: [
+        job('Desenvolvedor', 'Programei.'),
+        job('Testador', 'Testei.'),
+      ],
+    });
+  const english = () =>
+    en({ experiences: [job('Tester', 'Tested.'), job('Developer', 'Coded.')] });
+
+  it('gives each entry the experience with its role, whatever the order', () => {
+    const draft = merge(
+      cv({ experiences: [job('Dev', 'Programei.')] }),
+      cv(
+        { experiences: [job('QA', 'Testei.'), job('Dev', 'Programei.')] },
+        { fileName: 'B.pdf' },
+      ),
+    );
+    expect(roles(draft)).toEqual([
+      ['Dev', '', 'Programei.|'],
+      ['QA', '', 'Testei.|'],
+    ]);
+    expect(draft.notes).toEqual([]);
+  });
+
+  it('asks for the pair instead of guessing in English', () => {
+    const { source, target } = pairItems(merge(portuguese()), english());
+    expect(source.map(({ kind, text }) => [kind, text])).toEqual([
+      ['bullet', 'Tested.'],
+      ['bullet', 'Coded.'],
+      ['experience', 'Tester — Nimbus Fictícia'],
+      ['experience', 'Developer — Nimbus Fictícia'],
+    ]);
+    expect(target.map(({ kind, text }) => [kind, text])).toEqual([
+      ['bullet', 'Programei.'],
+      ['bullet', 'Testei.'],
+      ['experience', 'Desenvolvedor — Nimbus Fictícia'],
+      ['experience', 'Testador — Nimbus Fictícia'],
+    ]);
+  });
+
+  it('follows the pairs, bullets included', () => {
+    const draft = merge(portuguese(), [
+      english(),
+      [
+        ['Tester — Nimbus Fictícia', 'Testador — Nimbus Fictícia'],
+        ['Developer — Nimbus Fictícia', 'Desenvolvedor — Nimbus Fictícia'],
+        ['Tested.', 'Testei.'],
+        ['Coded.', 'Programei.'],
+      ],
+    ]);
+    expect(roles(draft)).toEqual([
+      ['Desenvolvedor', 'Developer', 'Programei.|Coded.'],
+      ['Testador', 'Tester', 'Testei.|Tested.'],
+    ]);
+    expect(draft.notes).toEqual([]);
+    expect(pairItems(draft, english())).toEqual({ source: [], target: [] });
+    expect(mergeCv(draft, english())).toEqual(draft);
+  });
+
+  it('makes new ones without a pair, and finds them again', () => {
+    const draft = merge(portuguese(), english());
+    expect(
+      roles(draft).map(([role, translated]) => [role, translated]),
+    ).toEqual([
+      ['Desenvolvedor', ''],
+      ['Testador', ''],
+      ['', 'Tester'],
+      ['', 'Developer'],
+    ]);
+    expect(pairItems(draft, english())).toEqual({ source: [], target: [] });
+    expect(mergeCv(draft, english())).toEqual(draft);
+  });
+
+  it('does not give one experience to whichever entry comes first', () => {
+    const one = () => cv({ experiences: [job('Desenvolvedor', 'Programei.')] });
+    const read = english();
+    expect(
+      pairItems(merge(one()), read).source.filter(
+        (i) => i.kind === 'experience',
+      ),
+    ).toHaveLength(2);
+    const draft = merge(one(), [
+      read,
+      [['Developer — Nimbus Fictícia', 'Desenvolvedor — Nimbus Fictícia']],
+    ]);
+    expect(draft.profile.experiences[0].translations.en.role).toBe('Developer');
+  });
+
+  it('matches a single candidate with no pair', () => {
+    const draft = merge(
+      cv({ experiences: [job('Desenvolvedor', 'Programei.')] }),
+    );
+    const read = en({ experiences: [job('Developer', 'Coded.')] });
+    expect(pairItems(draft, read).source.map(({ kind }) => kind)).toEqual([
+      'bullet',
+    ]);
+    expect(mergeCv(draft, read).profile.experiences).toHaveLength(1);
+  });
+});
+
+describe('entries with no name', () => {
+  const unnamed = (description: string | null, bullets: string[] = []) =>
+    project({ name: null, description, bullets });
+
+  it('keeps unnamed projects apart, in one CV and across two', () => {
+    const one = cv({ projects: [unnamed('Uma loja.'), unnamed('Um blog.')] });
+    const two = cv(
+      { projects: [unnamed('Um jogo.'), unnamed('Um blog.')] },
+      { fileName: 'B.pdf' },
+    );
+    const draft = merge(one, two);
+    expect(draft.profile.projects.map((p) => p.description)).toEqual([
+      'Uma loja.',
+      'Um blog.',
+      'Um jogo.',
+    ]);
+    expect(mergeCv(draft, two)).toEqual(draft);
+  });
+
+  it('tells unnamed projects without a description by their bullets', () => {
+    const read = cv({
+      projects: [
+        unnamed(null, ['Fiz a loja.']),
+        unnamed(null, ['Fiz o blog.']),
+      ],
+    });
+    const draft = merge(read);
+    expect(draft.profile.projects).toHaveLength(2);
+    expect(mergeCv(draft, read)).toEqual(draft);
+  });
+
+  it('finds an unnamed project again in English', () => {
+    const read = en({ projects: [unnamed('A store.')] });
+    const draft = merge(read);
+    expect(mergeCv(draft, read)).toEqual(draft);
+  });
+
+  it.each([
+    ['no company nor role', { company: null, role: null, start: null }],
+    ['no company', { company: null, start: null, role: null }],
+  ])('keeps experiences with %s apart', (_, fields) => {
+    const read = cv({
+      experiences: [
+        experience({ ...fields, bullets: ['Um.'] }),
+        experience({ ...fields, bullets: ['Dois.'] }),
+      ],
+    });
+    const draft = merge(read);
+    expect(draft.profile.experiences).toHaveLength(2);
+    expect(mergeCv(draft, read)).toEqual(draft);
+  });
+
+  it('does not take two missing roles as the same role', () => {
+    const at = (fileName: string, bullet: string) =>
+      cv(
+        {
+          experiences: [
+            experience({ role: null, start: null, bullets: [bullet] }),
+          ],
+        },
+        { fileName },
+      );
+    expect(
+      merge(at('A.pdf', 'Um.'), at('B.pdf', 'Dois.')).profile.experiences,
+    ).toHaveLength(2);
+  });
+
+  it.each([
+    ['course', { course: null }],
+    ['institution', { institution: null }],
+  ])('keeps two educations with no %s apart', (_, fields) => {
+    const draft = merge(
+      cv({ education: [education(fields)] }),
+      cv(
+        { education: [education({ ...fields, start: '2019-01' })] },
+        { fileName: 'B.pdf' },
+      ),
+    );
+    expect(draft.profile.education).toHaveLength(2);
+    const read = cv({
+      education: [
+        education(fields),
+        education({ ...fields, start: '2019-01' }),
+      ],
+    });
+    const once = merge(read);
+    expect(once.profile.education).toHaveLength(2);
+    expect(mergeCv(once, read)).toEqual(once);
+  });
+});
+
+describe('courses with no institution, in English', () => {
+  it('are told apart by their start', () => {
+    const at = (start: string) =>
+      en(
+        { education: [education({ institution: null, start })] },
+        `${start}.pdf`,
+      );
+    expect(merge(at('2019-01'), at('2021-02')).profile.education).toHaveLength(
+      2,
+    );
+  });
+});
+
+describe('repeated entries of one CV', () => {
+  it('complete the first with what only a repeat has', () => {
+    const draft = merge(
+      cv({
+        experiences: [experience(), experience({ context: 'Clínicas.' })],
+        projects: [
+          project(),
+          project({ url: 'example.com/x', description: 'Rotina.' }),
+        ],
+        skills: [skill('SQL'), { name: 'sql', category: 'DATA' }],
+        education: [education(), education({ kind: 'GRADUACAO' })],
+        languages: [
+          { name: 'Inglês', level: null },
+          { name: 'Inglês', level: 'Avançado' },
+        ],
+      }),
+    );
+    const { profile } = draft;
+    expect(profile.experiences[0].context).toBe('Clínicas.');
+    expect(profile.projects[0]).toMatchObject({
+      url: 'https://example.com/x',
+      description: 'Rotina.',
+    });
+    expect(profile.skills[0].category).toBe('DATA');
+    expect(profile.education[0].kind).toBe('GRADUACAO');
+    expect(profile.languages[0].level).toBe('Avançado');
+  });
+});
+
+describe('dates that differ between CVs', () => {
+  const ONGOING = 'Outro CV diz que ainda está em andamento.';
+  const otherDate = (date: string) => `Outro CV traz a data ${date}.`;
+  const two = (first: Partial<Experience>, second: Partial<Experience>) => {
+    const other = cv(
+      { experiences: [experience(second)] },
+      { fileName: 'B.pdf' },
+    );
+    return merge(cv({ experiences: [experience(first)] }), other, other);
+  };
+
+  it('keeps the first and notes an end for a current job', () => {
+    const draft = two({}, { current: false, end: '2025-03' });
+    expect(draft.profile.experiences[0].end).toBeNull();
+    expect(messages(draft)).toEqual([
+      `nimbus-ficticia end: ${otherDate('2025-03')}`,
+    ]);
+  });
+
+  it('notes a current job that had ended', () => {
+    const draft = two({ current: false, end: '2025-03' }, {});
+    expect(draft.profile.experiences[0].end).toBe('2025-03');
+    expect(messages(draft)).toEqual([`nimbus-ficticia end: ${ONGOING}`]);
+  });
+
+  it('notes another end', () => {
+    const draft = two(
+      { current: false, end: '2025-03' },
+      { current: false, end: '2025-05' },
+    );
+    expect(messages(draft)).toEqual([
+      `nimbus-ficticia end: ${otherDate('2025-05')}`,
+    ]);
+  });
+
+  it('notes another start of the same course', () => {
+    const draft = merge(
+      cv({ education: [education()] }),
+      cv(
+        { education: [education({ start: '2020-02' })] },
+        { fileName: 'B.pdf' },
+      ),
+    );
+    expect(messages(draft)).toEqual([
+      `faculdade-modelo start: ${otherDate('2020-02')}`,
+    ]);
+  });
+
+  it('says nothing about a year against its month', () => {
+    expect(
+      two(
+        { start: '2024-03', current: false, end: '2025-03' },
+        { start: '2024', current: false, end: '2025' },
+      ).notes,
+    ).toEqual([]);
+  });
+
+  it('compares what each CV says about an ongoing course', () => {
+    const courses = (first: Partial<Education>, second: Partial<Education>) =>
+      messages(
+        merge(
+          cv({ education: [education(first)] }),
+          cv({ education: [education(second)] }, { fileName: 'B.pdf' }),
+        ),
+      );
+    const ongoing = { status: 'EM_ANDAMENTO', end: null } as const;
+    expect(courses({}, ongoing)).toEqual([`faculdade-modelo end: ${ONGOING}`]);
+    expect(courses(ongoing, {})).toEqual([
+      `faculdade-modelo end: ${otherDate('2023-12')}`,
+    ]);
+    // An expected end does not contradict "ongoing".
+    expect(
+      courses({ status: 'EM_ANDAMENTO', end: '2027-12' }, ongoing),
+    ).toEqual([]);
+    expect(courses(ongoing, { status: null, end: null })).toEqual([]);
+  });
+});
+
+describe('small cases', () => {
+  it('keeps in the identity a second address of a project', () => {
+    const links = [
+      { label: 'Site', url: 'https://example.com/a' },
+      { label: 'Site', url: 'https://example.com/b' },
+    ];
+    const draft = merge(
+      cv({ projects: [project({ url: 'example.com/a' })] }),
+      cv(
+        { projects: [project({ url: 'example.com/b' })] },
+        { fileName: 'B.pdf', identity: { ...noIdentity, links } },
+      ),
+    );
+    expect(draft.profile.projects[0].url).toBe('https://example.com/a');
+    expect(draft.profile.identity.links).toEqual([links[1]]);
+  });
+
+  it.each([
+    ['Currículo (QA).pdf', 'QA PT'],
+    ['QA (1).pdf', 'QA PT'],
+    ['QA (1) (2).pdf', 'QA PT'],
+    ['CV - Dev (Sênior).pdf', 'Dev Sênior PT'],
+  ])('names the variant of %j', (fileName, expected) => {
+    expect(merge(cv({}, { fileName })).profile.variants[0].name).toBe(expected);
+  });
+
+  it('does not take money for the R language', () => {
+    const draft = merge(
+      cv({
+        experiences: [
+          experience({ bullets: ['Economizei R$ 10 mil.', 'Usei R.'] }),
+        ],
+        skills: [skill('R')],
+      }),
+    );
+    expect(draft.profile.experiences[0].bullets.map((b) => b.skills)).toEqual([
+      [],
+      ['R'],
+    ]);
+  });
+
+  it('offers a project without description by its name', () => {
+    const { target } = pairItems(
+      merge(cv({ projects: [project()] })),
+      en({ projects: [project({ name: 'Study Daily' })] }),
+    );
+    expect(target.map(({ kind, text }) => [kind, text])).toEqual([
+      ['project', 'Estudo em Dia'],
+    ]);
+  });
+});
+
 describe('the same career in five CVs', () => {
   const contact = {
     ...noIdentity,

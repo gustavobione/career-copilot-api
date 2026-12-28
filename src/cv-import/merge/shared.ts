@@ -62,6 +62,16 @@ export function same(a: string, b: string): boolean {
   return fold(a) === fold(b);
 }
 
+/** `same`, for what identifies an item: nothing is not equal to nothing. */
+export function sameKey(a: string, b: string): boolean {
+  return fold(a) !== '' && same(a, b);
+}
+
+/** Equal dates, or one is only the year of the other. */
+export function sameDate(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}-`) || b.startsWith(`${a}-`);
+}
+
 export function slug(text: string): string {
   return text
     .normalize('NFD')
@@ -88,6 +98,8 @@ export const NOT_FOUND = 'Não achei este texto no PDF. Confira.';
 export const CHECK_DATE = 'Confira esta data com o PDF.';
 export const NO_PORTUGUESE = 'Falta o texto em português.';
 export const otherRole = (role: string) => `Outro CV traz o cargo "${role}".`;
+const otherDate = (date: string) => `Outro CV traz a data ${date}.`;
+const STILL_ONGOING = 'Outro CV diz que ainda está em andamento.';
 const otherTranslation = (text: string) =>
   `Outro CV traz outra tradução: "${text}".`;
 
@@ -230,6 +242,9 @@ export function fillStart(
   item: { id: string; start: string },
   found: string,
 ): void {
+  if (found && item.start && !sameDate(item.start, found)) {
+    addNote(merge, item.id, 'start', otherDate(found));
+  }
   const start = completed(item.start, found);
   if (start === item.start) return;
   item.start = start;
@@ -242,10 +257,17 @@ export function fillEnd(
   item: { id: string; end: string | null },
   found: string | null,
 ): void {
-  if (item.end === null) return;
+  if (item.end === null) {
+    if (found) addNote(merge, item.id, 'end', otherDate(found));
+    return;
+  }
   if (found === null) {
     if (item.end === '') item.end = null;
+    else addNote(merge, item.id, 'end', STILL_ONGOING);
     return;
+  }
+  if (found && item.end && !sameDate(item.end, found)) {
+    addNote(merge, item.id, 'end', otherDate(found));
   }
   const end = completed(item.end, found);
   if (end === item.end) return;

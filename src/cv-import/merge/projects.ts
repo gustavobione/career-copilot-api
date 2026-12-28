@@ -4,7 +4,12 @@ import {
 } from '../../profile-draft/profile-draft.schema.js';
 import type { TranslationLanguage } from '../../profile/languages.js';
 import type { CvRead } from '../cv-read.js';
-import { type BulletMatch, matchBullets, mergeBullet } from './bullets.js';
+import {
+  type BulletMatch,
+  matchBullets,
+  mergeBullet,
+  sharesBullet,
+} from './bullets.js';
 import {
   checkText,
   fill,
@@ -13,7 +18,7 @@ import {
   type Merge,
   newId,
   type Project,
-  same,
+  sameKey,
   write,
 } from './shared.js';
 
@@ -31,19 +36,8 @@ export function matchProjects(
   language?: TranslationLanguage,
 ): ProjectMatch[] {
   return read.map((entry) => {
-    // A translated project may have another name; its description tells it.
-    const found = draft.profile.projects.find(
-      (project) =>
-        same(project.name, entry.name ?? '') ||
-        (!!language &&
-          isTranslation(
-            draft,
-            language,
-            project,
-            'description',
-            project.id,
-            entry.description ?? '',
-          )),
+    const found = draft.profile.projects.find((project) =>
+      tellsProject(draft, project, entry, language),
     );
     return {
       read: entry,
@@ -56,6 +50,34 @@ export function matchProjects(
       ),
     };
   });
+}
+
+/** By name; an unnamed one by description, or without it by the bullets. */
+function tellsProject(
+  draft: ProfileDraft,
+  project: Project,
+  { name, description, bullets }: ReadProject,
+  language?: TranslationLanguage,
+): boolean {
+  if (name && sameKey(project.name, name)) return true;
+  if (!description) {
+    return !name && sharesBullet(draft, project.bullets, bullets, language);
+  }
+  // A translated project may have another name; its description tells it.
+  if (
+    language &&
+    isTranslation(
+      draft,
+      language,
+      project,
+      'description',
+      project.id,
+      description,
+    )
+  ) {
+    return true;
+  }
+  return (!name || !project.name) && sameKey(project.description, description);
 }
 
 export function mergeProject(merge: Merge, match: ProjectMatch): void {

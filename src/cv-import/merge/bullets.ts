@@ -31,6 +31,16 @@ export function matchBullets(
   }));
 }
 
+/** Tells apart items that have no name to be found by. */
+export function sharesBullet(
+  draft: ProfileDraft,
+  existing: Bullet[],
+  texts: string[],
+  language?: TranslationLanguage,
+): boolean {
+  return matchBullets(draft, existing, texts, language).some((b) => b.found);
+}
+
 export function mergeBullet(
   merge: Merge,
   parent: { id: string; bullets: Bullet[] },
