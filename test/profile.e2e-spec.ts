@@ -3,6 +3,7 @@ import { type INestApplication, Logger } from '@nestjs/common';
 import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { TRANSLATION_LANGUAGES } from '../src/profile/languages.js';
 import {
   parseProfileYaml,
   stringifyProfileYaml,
@@ -154,7 +155,7 @@ describe('Profile (e2e)', () => {
     const bullet = experiences.items.properties.bullets.items;
     const { translations } = bullet.properties;
 
-    expect(Object.keys(translations.properties)).toEqual(['en']);
+    expect(Object.keys(translations.properties)).toEqual(TRANSLATION_LANGUAGES);
     expect(translations.properties.en.properties).toEqual({
       text: { type: 'string', minLength: 1 },
     });

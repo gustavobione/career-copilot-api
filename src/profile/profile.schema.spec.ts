@@ -190,7 +190,7 @@ describe('validateProfile', () => {
     }
   });
 
-  it.each(['eng', 'pt', 'es'])(
+  it.each(['eng', 'pt', 'xx'])(
     'rejeita variante em idioma não suportado: %s',
     (lang) => {
       const profile = makeProfile();
