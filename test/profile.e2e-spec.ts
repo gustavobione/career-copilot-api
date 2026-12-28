@@ -123,6 +123,49 @@ describe('Profile (e2e)', () => {
     log.mockRestore();
   });
 
+  it('POST /profile/import como formulário é recusado e mantém o anterior', async () => {
+    await http().put('/profile').send(makeProfile()).expect(200);
+
+    // What any web page can send without a CORS preflight.
+    const res = await http()
+      .post('/profile/import')
+      .set('Origin', 'https://evil.example')
+      .type('form')
+      .send({ yaml: example })
+      .expect(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+
+    const saved = await http().get('/profile').expect(200);
+    expect(saved.body).toEqual(makeProfile());
+  });
+
+  it('import de uns 500 KB em JSON → 201', async () => {
+    const padding = `# ${'x'.repeat(500_000)}\n`;
+
+    await importYaml(padding + example).expect(201);
+  });
+
+  it('Host de fora → 403, sem dados do perfil', async () => {
+    await http().put('/profile').send(makeProfile()).expect(200);
+
+    const res = await http()
+      .get('/profile')
+      .set('Host', 'evil.example:3001')
+      .expect(403);
+    expect(res.body).toEqual({
+      error: { code: 'VALIDATION_ERROR', message: 'Host não permitido.' },
+    });
+  });
+
+  it.each(['localhost:3001', '127.0.0.1:3001'])(
+    'Host %s passa',
+    async (host) => {
+      await http().put('/profile').send(makeProfile()).expect(200);
+
+      await http().get('/profile').set('Host', host).expect(200);
+    },
+  );
+
   it('GET /profile/export → YAML para download igual ao salvo', async () => {
     await http().put('/profile').send(makeProfile()).expect(200);
 
