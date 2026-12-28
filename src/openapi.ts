@@ -3,6 +3,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { SchemaObject } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ApiErrorBodySchema } from './common/api-error.js';
+import { CvTextSchema } from './cv-import/cv-import.service.js';
 import { LlmStatusSchema } from './llm/llm.service.js';
 import { ProfileSchema } from './profile/profile.schema.js';
 
@@ -21,6 +22,7 @@ export function setupOpenApi(app: INestApplication): void {
       // The web app generates its TypeScript types from these components.
       Profile: toOpenApi(ProfileSchema),
       LlmStatus: toOpenApi(LlmStatusSchema),
+      CvText: toOpenApi(CvTextSchema),
       ApiError: toOpenApi(ApiErrorBodySchema),
     },
   };

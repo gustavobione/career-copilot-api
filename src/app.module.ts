@@ -11,6 +11,7 @@ import { ImportsModule } from './imports/imports.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { MatchingModule } from './matching/matching.module.js';
 import { LlmModule } from './llm/llm.module.js';
+import { CvImportModule } from './cv-import/cv-import.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { LlmModule } from './llm/llm.module.js';
     PrismaModule,
     MatchingModule,
     LlmModule,
+    CvImportModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,287 @@
+import { hideAgain, hidePersonalData, restore } from './hide.js';
+
+const CV = `Ana Exemplo
+Recife - PE | (81) 90000-0000 | ana@example.com
+linkedin.com/in/ana-exemplo · github.com/anaexemplo
+
+Resumo
+ANA EXEMPLO é analista de QA. Ana testa apps com Next.js.
+Experiência
+2022 - 2024 | Acme Fictícia
+Reduzi 30% do tempo em 1500 2000 3000 testes; R$ 1.200.000 e 10.000 usuários.`;
+
+const hide = (text: string) => hidePersonalData(text);
+/** A header line under a fictional name, so the name rule has its target. */
+const withHeader = (line: string) => `Ana Exemplo\n${line}`;
+
+describe('hidePersonalData', () => {
+  it('tira nome, local, telefone, e-mail e links, e devolve tudo', () => {
+    const { text, hidden, identity } = hide(CV);
+
+    expect(text).not.toMatch(/\bana\b|exemplo|recife|90000|@|linkedin/i);
+    expect(text).toContain('Next.js');
+    expect(text).toContain('2022 - 2024');
+    expect(text).toContain('30% do tempo em 1500 2000 3000 testes');
+    expect(text).toContain('R$ 1.200.000 e 10.000 usuários');
+    expect(restore(text, hidden)).toBe(CV);
+    expect(identity).toEqual({
+      name: 'Ana Exemplo',
+      location: 'Recife - PE',
+      email: 'ana@example.com',
+      phone: '(81) 90000-0000',
+      links: [
+        { label: 'LinkedIn', url: 'https://linkedin.com/in/ana-exemplo' },
+        { label: 'GitHub', url: 'https://github.com/anaexemplo' },
+      ],
+    });
+  });
+
+  it('dá uma marca a cada grafia, numerada na ordem do texto', () => {
+    const { text, hidden } = hide(CV);
+
+    expect(text).toMatch(/^\[NOME_1\]\n\[LOCAL_1\] \| \[TELEFONE_1\]/);
+    expect(text).toContain('[NOME_2] é analista de QA. [NOME_3] testa');
+    expect(hidden.filter((item) => item.kind === 'NOME')).toEqual([
+      { placeholder: '[NOME_1]', value: 'Ana Exemplo', kind: 'NOME' },
+      { placeholder: '[NOME_2]', value: 'ANA EXEMPLO', kind: 'NOME' },
+      { placeholder: '[NOME_3]', value: 'Ana', kind: 'NOME' },
+    ]);
+  });
+
+  it('o mesmo valor recebe a mesma marca', () => {
+    const { text } = hide('ana@example.com e de novo ana@example.com');
+    expect(text).toBe('[EMAIL_1] e de novo [EMAIL_1]');
+  });
+
+  it.each([
+    ['sem acento', 'João Exemplo', 'Joao assinou; EXEMPLO também.'],
+    ['com acento decomposto', 'João Exemplo', 'Joa\u0303o assinou.'],
+    [
+      'junto num apelido',
+      'Ana Maria Exemplo',
+      'perfil @anaexemplo e AnaExemplo',
+    ],
+    ['separado por ponto', 'Ana Exemplo', 'usuário ana.exemplo no time'],
+  ])('tira o nome %s', (_, name, line) => {
+    const original = `${name}\n${line}`;
+    const { text, hidden } = hide(original);
+
+    expect(text.normalize('NFD').replace(/\p{M}/gu, '')).not.toMatch(
+      /joao|\bana|exemplo/i,
+    );
+    expect(restore(text, hidden)).toBe(original);
+  });
+
+  it('tira só palavras inteiras e deixa as partes curtas e as ligações', () => {
+    const { text } = hide(
+      'Ana da Silva Sá\nAnalisei dados da Silvana; Sá-leitura e banana.',
+    );
+    expect(text).toBe(
+      '[NOME_1]\nAnalisei dados da Silvana; Sá-leitura e banana.',
+    );
+  });
+
+  it.each([
+    'Currículo\nAna Exemplo',
+    'Curriculum Vitae\nAna Exemplo',
+    'São Paulo, SP\nAna Exemplo',
+    'ana@example.com\nAna Exemplo | Desenvolvedora Front-end',
+    'Ana Exemplo - Analista de QA',
+    'Ana Exemplo (ela/dela)',
+  ])('acha o nome no cabeçalho %j', (header) => {
+    expect(hide(header).identity.name).toBe('Ana Exemplo');
+  });
+
+  it('não procura o nome depois da oitava linha', () => {
+    const text = `${'- 1\n'.repeat(8)}Ana Exemplo`;
+    expect(hide(text).identity.name).toBe('');
+  });
+
+  it.each([
+    '(81) 90000-0000',
+    '+55 81 90000-0000',
+    '+55 (81) 9 0000-0000',
+    '81 90000-0000',
+    '81900000000',
+    '+5581900000000',
+    '(81) 3000-0000',
+    '90000-0000',
+    '+351 912 345 678',
+    '+1 (415) 555-2671',
+  ])('trata %s como telefone', (phone) => {
+    const { text, identity } = hide(`Telefone: ${phone}.`);
+    expect(text).toBe('Telefone: [TELEFONE_1].');
+    expect(identity.phone).toBe(phone);
+  });
+
+  it.each([
+    '2022 - 2024',
+    '2019-2024',
+    '01/2022 – 12/2024',
+    'de 10.000 para 25.000 usuários',
+    '+30% em 2024',
+    '+1 000 000 downloads',
+    'ISO 27001 e 9001',
+    'R$ 1.250.000,00',
+    'pedido 123456789012345',
+  ])('não confunde %s com dado pessoal', (line) => {
+    expect(hide(line).hidden).toEqual([]);
+  });
+
+  it.each([
+    ['CPF: 000.000.000-00', 'CPF: [DOCUMENTO_1]'],
+    ['CPF 00000000000', 'CPF [DOCUMENTO_1]'],
+    ['000.000.000-00', '[DOCUMENTO_1]'],
+    ['RG: 0.000.000 SDS', 'RG: [DOCUMENTO_1] SDS'],
+    ['RG nº 00.000.000-X', 'RG nº [DOCUMENTO_1]'],
+    ['CEP 50000-000', 'CEP [DOCUMENTO_1]'],
+    ['CEP: 50.000-000', 'CEP: [DOCUMENTO_1]'],
+  ])('documento em %s', (line, expected) => {
+    expect(hide(line).text).toBe(expected);
+  });
+
+  it.each([
+    'Rua das Flores, 100, Boa Vista',
+    'R. das Flores, 100',
+    'Av. Fictícia, 10 - apto 2',
+    'Avenida Fictícia 10',
+    'Travessa do Exemplo, s/n',
+    'ALAMEDA DOS TESTES, 5',
+  ])('endereço %s vai até o separador', (address) => {
+    const line = `${address} | disponível`;
+    expect(hide(line).text).toBe('[ENDERECO_1] | disponível');
+  });
+
+  it('separa endereço, cidade, CEP e contatos na mesma linha', () => {
+    const line =
+      'Rua das Flores, 100 - Recife - PE, CEP 50000-000 - (81) 90000-0000';
+    const { text, identity } = hide(withHeader(line));
+
+    expect(text).toBe(
+      '[NOME_1]\n[ENDERECO_1] - [LOCAL_1], CEP [DOCUMENTO_1] - [TELEFONE_1]',
+    );
+    expect(identity.location).toBe('Recife - PE');
+  });
+
+  it.each(['Recife, PE', 'Recife/PE', 'RECIFE - PE', 'São José dos Campos-SP'])(
+    'local %s',
+    (location) => {
+      const { identity } = hide(withHeader(`${location} · Brasil`));
+      expect(identity.location).toBe(location);
+    },
+  );
+
+  it('só tira o local do cabeçalho', () => {
+    const text = `${'- 1\n'.repeat(8)}Acme Fictícia, Recife - PE`;
+    expect(hide(text).text).toBe(text);
+  });
+
+  it.each([
+    [
+      'https://anaexemplo.dev/cv',
+      'anaexemplo.dev',
+      'https://anaexemplo.dev/cv',
+    ],
+    ['www.example.com', 'example.com', 'https://www.example.com'],
+    ['behance.net/anaexemplo', 'Behance', 'https://behance.net/anaexemplo'],
+    ['br.linkedin.com/in/ana', 'LinkedIn', 'https://br.linkedin.com/in/ana'],
+    ['anaexemplo.dev', 'anaexemplo.dev', 'https://anaexemplo.dev'],
+    [
+      'anaexemplo.github.io',
+      'anaexemplo.github.io',
+      'https://anaexemplo.github.io',
+    ],
+    ['GITHUB.COM/ANAEXEMPLO', 'GitHub', 'https://GITHUB.COM/ANAEXEMPLO'],
+  ])('link %s', (link, label, url) => {
+    const { text, identity } = hide(withHeader(`(${link}).`));
+
+    expect(text).toBe('[NOME_1]\n([LINK_1]).');
+    expect(identity.links).toEqual([{ label, url }]);
+  });
+
+  it.each([
+    'Next.js, Node.js e C#/.NET',
+    'Next.js/React e Vue.js/Nuxt',
+    'ASP.NET/C# e Socket.IO/WebSocket',
+    'ASP.NET, CI/CD, e.g. 3.5/4',
+  ])('não trata %s como link', (line) => {
+    expect(hide(withHeader(line)).text).toBe(`[NOME_1]\n${line}`);
+  });
+
+  it('tira de novo, mais abaixo, o site que está no cabeçalho', () => {
+    const text = `anaexemplo.dev\n${'- 1\n'.repeat(8)}Veja anaexemplo.dev`;
+    expect(hide(text).text).toContain('Veja [LINK_1]');
+  });
+
+  it('não confunde com as marcas uma que já estava no texto', () => {
+    const original = 'Modelo [EMAIL_1] ana@example.com';
+    const { text, hidden } = hide(original);
+
+    expect(text).toBe('Modelo [EMAIL_1] [EMAIL_2]');
+    expect(restore(text, hidden)).toBe(original);
+  });
+
+  it('não trava em textos longos e repetitivos', () => {
+    const text = [
+      'a'.repeat(200_000),
+      'a.'.repeat(100_000),
+      '1 '.repeat(100_000),
+      '+1'.repeat(100_000),
+      `RG${' '.repeat(100_000)}`,
+      'Aa '.repeat(100_000),
+      `http://${'.'.repeat(100_000)}a`,
+    ].join('\n');
+    const start = performance.now();
+
+    hide(`${text}\n${text}`);
+
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+});
+
+describe('hideAgain', () => {
+  const first = hidePersonalData(CV);
+
+  it('troca os conhecidos e oculta os novos sem renumerar', () => {
+    const edited = `${first.text}
+Ana, ana exemplo e ANAEXEMPLO; ana@example.com
+outra@example.com, (81) 98888-7777, 000.000.000-00, Rua Nova, 1 | site.com/ana
+Recife - PE, [EMAIL_1]`;
+
+    const { text, hidden } = hideAgain(edited, first.hidden);
+
+    expect(hidden.slice(0, first.hidden.length)).toEqual(first.hidden);
+    expect(text).toContain('[NOME_3], [NOME_4] e [NOME_5]; [EMAIL_1]');
+    expect(text).toContain(
+      '[EMAIL_2], [TELEFONE_2], [DOCUMENTO_1], [ENDERECO_1] | [LINK_3]',
+    );
+    expect(text).toContain('[LOCAL_1], [EMAIL_1]');
+    expect(restore(text, hidden)).toBe(restore(edited, first.hidden));
+  });
+
+  it('não marca um pedaço de um valor conhecido dentro de outro maior', () => {
+    const known = hidePersonalData('Rua Nova, 1').hidden;
+    expect(hideAgain('sala Rua Nova, 10', known).text).toBe(
+      'sala [ENDERECO_2]',
+    );
+  });
+});
+
+describe('restore', () => {
+  const hidden = [
+    { placeholder: '[LINK_1]', value: 'um.com', kind: 'LINK' as const },
+    { placeholder: '[LINK_10]', value: 'dez.com', kind: 'LINK' as const },
+  ];
+
+  it('percorre objetos e listas e deixa marcas desconhecidas', () => {
+    const value = {
+      a: '[LINK_10] e [LINK_1]',
+      b: ['[LINK_2]', 3, null, { c: '[LINK_1][LINK_1]' }],
+    };
+
+    expect(restore(value, hidden)).toEqual({
+      a: 'dez.com e um.com',
+      b: ['[LINK_2]', 3, null, { c: 'um.comum.com' }],
+    });
+  });
+});
