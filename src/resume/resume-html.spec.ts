@@ -325,6 +325,13 @@ describe('renderResumeHtml', () => {
     expect(html).toContain('@media screen');
   });
 
+  it('o meta só evita a quebra de página quando algo o segue no item', () => {
+    const html = renderResumeHtml(makeProfile(), 'qa-pt');
+    expect(html).toContain(
+      'h1, h2, h3, .meta:not(:last-child) { break-after: avoid; }',
+    );
+  });
+
   it('variante en com bullet sem tradução → TRANSLATION_MISSING listando o id', () => {
     const profile = makeEnglishProfile();
     delete profile.experiences[0].bullets[0].translations;

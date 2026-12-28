@@ -281,7 +281,7 @@ a { color: inherit; text-decoration: none; }
 .skills { padding: 0; list-style: none; }
 .skills li { display: inline; }
 .skills li:not(:last-child)::after { content: ","; }
-h1, h2, h3, .meta { break-after: avoid; }
+h1, h2, h3, .meta:not(:last-child) { break-after: avoid; }
 li { break-inside: avoid; }
 @media screen {
   body { max-width: 180mm; margin: 0 auto; padding: 15mm; }
