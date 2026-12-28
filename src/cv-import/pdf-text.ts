@@ -6,7 +6,8 @@ const MIN_VISIBLE_CHARACTERS = 200;
 
 /** The text of a PDF, with its line breaks and one more between pages. */
 export async function readPdfText(pdf: Uint8Array): Promise<string> {
-  const text = (await readPages(pdf)).join('\n');
+  // NFC, or an accent apart from its letter would split a word or a domain.
+  const text = (await readPages(pdf)).join('\n').normalize('NFC');
   if (text.replace(/\s/g, '').length < MIN_VISIBLE_CHARACTERS) {
     throw unreadable(
       'Este PDF só tem imagem, então não dá para ler o texto. Exporte o CV de novo pelo Google Docs ou Word.',

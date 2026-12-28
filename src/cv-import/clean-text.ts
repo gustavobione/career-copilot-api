@@ -8,13 +8,13 @@ const CONTROL = /(?![\n\t])\p{Cc}/gu;
 const CURRICULO_TAG = /<\s*(?:\/\s*)?curriculo\s*>/giu;
 
 /**
- * Every string without control characters or half a surrogate pair: Postgres
+ * Every string in NFC, without control characters or half a surrogate pair: Postgres
  * refuses `\u0000` in JSON, which would fail the save after a paid call.
  */
 export function cleanStrings<T>(value: T): T {
   const visit = (node: unknown): unknown => {
     if (typeof node === 'string') {
-      return node.replace(CONTROL, '').toWellFormed();
+      return node.replace(CONTROL, '').toWellFormed().normalize('NFC');
     }
     if (Array.isArray(node)) return node.map(visit);
     if (node === null || typeof node !== 'object') return node;

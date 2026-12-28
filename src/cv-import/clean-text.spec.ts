@@ -48,3 +48,12 @@ describe('removeCurriculoTags', () => {
     expect(removeCurriculoTags(text)).toBe(text);
   });
 });
+
+describe('cleanStrings com acentos combinados', () => {
+  it('junta a letra e o acento (NFC)', () => {
+    const decomposed = 'estúdio'.normalize('NFD');
+    expect(cleanStrings({ text: decomposed })).toEqual({
+      text: 'estúdio'.normalize('NFC'),
+    });
+  });
+});
