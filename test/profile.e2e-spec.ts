@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { inspect } from 'node:util';
 import { type INestApplication, Logger } from '@nestjs/common';
 import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
@@ -38,6 +39,37 @@ describe('Profile (e2e)', () => {
   const http = () => request(app.getHttpServer());
   const importYaml = (yaml: string) =>
     http().post('/profile/import').send({ yaml });
+
+  it('se salvar falha, o log não leva dados do perfil', async () => {
+    await http().put('/profile').send(makeProfile()).expect(200);
+    const logged: unknown[] = [];
+    for (const level of ['log', 'warn', 'error'] as const) {
+      vi.spyOn(Logger.prototype, level).mockImplementation((...args) => {
+        logged.push(...args);
+      });
+    }
+    // The database refuses the write, as a full disk would.
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "Profile" ADD CONSTRAINT "no_write" CHECK (false) NOT VALID',
+    );
+    try {
+      const res = await http().put('/profile').send(makeProfile()).expect(500);
+
+      expect(res.body.error).toEqual({
+        code: 'INTERNAL',
+        message: 'Não consegui salvar o perfil.',
+      });
+      expect(logged.length).toBeGreaterThan(0);
+      expect(inspect(logged, { depth: 10 })).not.toMatch(
+        /Failing row|Cypress|Exemplo|Fictícia/,
+      );
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE "Profile" DROP CONSTRAINT "no_write"',
+      );
+      vi.restoreAllMocks();
+    }
+  });
 
   it('GET /profile sem perfil → 404 NOT_FOUND', async () => {
     const res = await http().get('/profile').expect(404);

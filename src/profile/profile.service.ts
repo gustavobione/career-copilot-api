@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ApiError } from '../common/api-error.js';
+import { writePersonalData } from '../common/write-personal-data.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -45,11 +46,13 @@ export class ProfileService {
     db: Prisma.TransactionClient = this.prisma,
   ): Promise<Profile> {
     const profile = validateProfile(input);
-    await db.profile.upsert({
-      where: { id: PROFILE_ID },
-      create: { id: PROFILE_ID, data: profile },
-      update: { data: profile },
-    });
+    await writePersonalData(this.logger, 'o perfil', () =>
+      db.profile.upsert({
+        where: { id: PROFILE_ID },
+        create: { id: PROFILE_ID, data: profile },
+        update: { data: profile },
+      }),
+    );
     return profile;
   }
 

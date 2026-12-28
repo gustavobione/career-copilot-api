@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ApiError } from '../common/api-error.js';
+import { writePersonalData } from '../common/write-personal-data.js';
 import { validateWith } from '../common/zod-validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Profile } from '../profile/profile.schema.js';
@@ -66,11 +67,14 @@ export class ProfileDraftService {
         issues,
       );
     }
-    return this.prisma.$transaction(async (db) => {
-      const saved = await this.profiles.save(toProfileInput(profile), db);
-      await db.profileDraft.deleteMany();
-      return saved;
-    });
+    // The commit can fail too, and quote the row just as a write does.
+    return writePersonalData(this.logger, 'o perfil', () =>
+      this.prisma.$transaction(async (db) => {
+        const saved = await this.profiles.save(toProfileInput(profile), db);
+        await db.profileDraft.deleteMany();
+        return saved;
+      }),
+    );
   }
 
   private async load(): Promise<ProfileDraft> {
@@ -101,19 +105,13 @@ export class ProfileDraftService {
   }
 
   private async store(data: ProfileDraft): Promise<ProfileDraftView> {
-    try {
-      await this.prisma.profileDraft.upsert({
+    await writePersonalData(this.logger, 'o rascunho', () =>
+      this.prisma.profileDraft.upsert({
         where: { id: DRAFT_ID },
         create: { id: DRAFT_ID, data },
         update: { data },
-      });
-    } catch (error) {
-      // Only the kind of error: Postgres quotes the failing row, which is
-      // personal data, and Prisma prints it.
-      const { name, code } = error as { name?: string; code?: string };
-      this.logger.error(`Falha ao salvar o rascunho: ${name} ${code ?? ''}`);
-      throw new ApiError(500, 'INTERNAL', 'Não consegui salvar o rascunho.');
-    }
+      }),
+    );
     return view(data);
   }
 }

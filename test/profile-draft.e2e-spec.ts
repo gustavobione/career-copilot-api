@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { type INestApplication, Logger } from '@nestjs/common';
 import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
@@ -188,6 +189,63 @@ describe('Profile draft (e2e)', () => {
     const profile = await http().get('/profile').expect(200);
     expect(profile.body).toEqual(makeProfile());
   });
+
+  // Each refuses the publish at another point of the transaction, quoting the
+  // row as Postgres does.
+  it.each([
+    [
+      'na escrita',
+      [
+        'ALTER TABLE "Profile" ADD CONSTRAINT "no_write" CHECK (false) NOT VALID',
+      ],
+      ['ALTER TABLE "Profile" DROP CONSTRAINT "no_write"'],
+    ],
+    [
+      'no commit',
+      [
+        `CREATE FUNCTION refuse_commit() RETURNS trigger LANGUAGE plpgsql
+         AS $$ BEGIN RAISE EXCEPTION 'refused' USING DETAIL = NEW.data::text;
+         END $$`,
+        `CREATE CONSTRAINT TRIGGER refuse_commit AFTER INSERT OR UPDATE
+         ON "Profile" DEFERRABLE INITIALLY DEFERRED
+         FOR EACH ROW EXECUTE FUNCTION refuse_commit()`,
+      ],
+      ['DROP FUNCTION refuse_commit CASCADE'],
+    ],
+  ])(
+    'publicar com falha %s → nada muda e o log não leva dados',
+    async (_, broken, fixed) => {
+      await saveProfile();
+      await http().put('/profile-draft').send(makeDraft()).expect(200);
+      const logged: unknown[] = [];
+      const keep = (...args: unknown[]) => {
+        logged.push(...args);
+      };
+      for (const level of ['log', 'warn', 'error'] as const) {
+        vi.spyOn(Logger.prototype, level).mockImplementation(keep);
+        vi.spyOn(console, level).mockImplementation(keep);
+      }
+      for (const sql of broken) await prisma.$executeRawUnsafe(sql);
+
+      try {
+        const res = await publish().expect(500);
+
+        expect(res.body.error.code).toBe('INTERNAL');
+        expect(logged.length).toBeGreaterThan(0);
+        expect(inspect(logged, { depth: 10 })).not.toMatch(
+          /Failing row|Cypress|Exemplo|Fictícia/,
+        );
+      } finally {
+        for (const sql of fixed) await prisma.$executeRawUnsafe(sql);
+        vi.restoreAllMocks();
+      }
+
+      const profile = await http().get('/profile').expect(200);
+      expect(profile.body).toEqual(makeProfile());
+      const draft = await http().get('/profile-draft').expect(200);
+      expect(draft.body.draft).toEqual(makeDraft());
+    },
+  );
 
   /** A saved profile and a draft ready to replace it. */
   const readyToPublish = async () => {
