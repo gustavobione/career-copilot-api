@@ -1,0 +1,172 @@
+# Perfil FICTÍCIO, só para demonstração e testes. Nenhum dado real.
+identity:
+  name: Ana Exemplo
+  location: Recife-PE
+  email: ana@example.com
+  links:
+    - label: Portfólio
+      url: https://example.com/ana
+    - label: Código
+      url: https://example.com/ana/codigo
+
+targets:
+  roles:
+    - Analista de QA
+    - Desenvolvedora Front-end
+  contracts: [CLT, PJ]
+  workModels: [REMOTO, HIBRIDO]
+  cities: [Recife]
+  salaryMin: 4000
+  salaryTarget: 6000
+
+experiences:
+  - id: nimbus-qa
+    company: Nimbus Fictícia
+    role: Analista de QA
+    roleEn: QA Analyst
+    contract: CLT
+    start: 2024-03
+    end: null
+    context: Plataforma fictícia de agendamento para clínicas.
+    contextEn: Fictional scheduling platform for clinics.
+    bullets:
+      - id: nimbus-qa-e2e
+        text: Automatizei testes E2E & de API com Playwright, mantendo a suíte em < 10 minutos.
+        textEn: Automated E2E & API tests with Playwright, keeping the suite under < 10 minutes.
+        skills: [Playwright, TypeScript]
+      - id: nimbus-qa-plano
+        text: Escrevi planos de teste e critérios de aceite junto com o time de produto.
+        textEn: Wrote test plans and acceptance criteria with the product team.
+        skills: [Testes manuais]
+      - id: nimbus-qa-ci
+        text: Coloquei os testes automatizados no pipeline de integração contínua.
+        textEn: Added the automated tests to the continuous integration pipeline.
+        skills: [GitHub Actions, Playwright]
+      - id: nimbus-qa-bugs
+        text: Organizei o registro de defeitos com passos de reprodução e prioridade.
+        skills: [Testes manuais]
+
+  - id: orbita-front
+    company: Órbita Exemplo
+    role: Desenvolvedora Front-end
+    roleEn: Front-end Developer
+    contract: PJ
+    start: 2022-06
+    end: 2024-02
+    context: Loja virtual fictícia de produtos artesanais.
+    contextEn: Fictional online store for handmade goods.
+    bullets:
+      - id: orbita-front-telas
+        text: Desenvolvi telas responsivas em React e TypeScript.
+        textEn: Built responsive screens with React and TypeScript.
+        skills: [React, TypeScript, CSS]
+      - id: orbita-front-acessibilidade
+        text: Melhorei a navegação por teclado e o contraste das páginas principais.
+        textEn: Improved keyboard navigation and contrast on the main pages.
+        skills: [Acessibilidade, CSS]
+      - id: orbita-front-testes
+        text: Criei testes de componentes para o fluxo de compra.
+        textEn: Wrote component tests for the checkout flow.
+        skills: [Testing Library, React]
+
+projects:
+  - id: estudo-em-dia
+    name: Estudo em Dia
+    url: https://example.com/estudo-em-dia
+    description: Aplicativo web fictício para organizar uma rotina de estudos.
+    descriptionEn: Fictional web app to organize a study routine.
+    bullets:
+      - id: estudo-em-dia-app
+        text: Construí a interface em Next.js com testes automatizados do cadastro de tarefas.
+        textEn: Built the interface with Next.js, with automated tests for task creation.
+        skills: [Next.js, Testing Library]
+
+skills:
+  - name: Playwright
+    category: QA
+    level: AVANCADO
+  - name: Testes manuais
+    category: QA
+    level: AVANCADO
+  - name: Testing Library
+    category: QA
+    level: INTERMEDIARIO
+  - name: TypeScript
+    category: FRONT
+    level: INTERMEDIARIO
+    aliases: [TS]
+  - name: React
+    category: FRONT
+    level: INTERMEDIARIO
+  - name: Next.js
+    category: FRONT
+    level: BASICO
+    aliases: [Next]
+  - name: CSS
+    category: FRONT
+    level: INTERMEDIARIO
+  - name: Acessibilidade
+    category: DESIGN
+    level: BASICO
+  - name: GitHub Actions
+    category: INFRA
+    level: BASICO
+  - name: SQL
+    category: DATA
+    level: BASICO
+
+education:
+  - id: ads
+    institution: Faculdade Modelo
+    course: Análise e Desenvolvimento de Sistemas
+    courseEn: Systems Analysis and Development
+    kind: GRADUACAO
+    start: 2021-02
+    end: 2023-12
+    status: CONCLUIDO
+
+languages:
+  - name: Português
+    level: Nativo
+  - name: Inglês
+    level: Intermediário
+
+variants:
+  - id: qa-pt
+    name: QA PT
+    lang: pt
+    headline: Analista de QA
+    summary: Analista de QA com experiência em testes manuais e automatizados, com base em desenvolvimento front-end.
+    bulletIds:
+      - nimbus-qa-e2e
+      - nimbus-qa-ci
+      - nimbus-qa-plano
+      - nimbus-qa-bugs
+      - orbita-front-testes
+      - estudo-em-dia-app
+    skillNames:
+      - Playwright
+      - Testes manuais
+      - Testing Library
+      - TypeScript
+      - GitHub Actions
+      - SQL
+
+  - id: front-en
+    name: Front-end EN
+    lang: en
+    headline: Front-end Developer
+    summary: Front-end developer working with React and TypeScript, with a background in quality assurance.
+    bulletIds:
+      - orbita-front-telas
+      - orbita-front-acessibilidade
+      - orbita-front-testes
+      - estudo-em-dia-app
+      - nimbus-qa-e2e
+    skillNames:
+      - React
+      - TypeScript
+      - Next.js
+      - CSS
+      - Testing Library
+      - Playwright

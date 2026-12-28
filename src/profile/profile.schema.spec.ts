@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 import { ApiError } from '../common/api-error.js';
 import { makeProfile } from '../../test/fixtures/profile.js';
-import { validateProfile } from './profile.schema.js';
+import { ProfileSchema, validateProfile } from './profile.schema.js';
 
 function errorOf(input: unknown): ApiError {
   try {
@@ -132,5 +134,42 @@ describe('validateProfile', () => {
     const profile = makeProfile();
     profile.experiences[1].end = null;
     expect(validateProfile(profile).experiences[1].end).toBeNull();
+  });
+});
+
+describe('examples/profile.example.yaml', () => {
+  const example = new URL(
+    '../../examples/profile.example.yaml',
+    import.meta.url,
+  );
+  const load = () => ProfileSchema.parse(parse(readFileSync(example, 'utf8')));
+
+  const selectedBullets = (variantId: string) => {
+    const profile = load();
+    const bullets = [...profile.experiences, ...profile.projects].flatMap(
+      (item) => item.bullets,
+    );
+    const variant = profile.variants.find((v) => v.id === variantId);
+    return (variant?.bulletIds ?? []).map((id) =>
+      bullets.find((bullet) => bullet.id === id)!,
+    );
+  };
+
+  it('aceita o perfil de exemplo', () => {
+    expect(load().variants.map((v) => [v.id, v.lang])).toEqual([
+      ['qa-pt', 'pt'],
+      ['front-en', 'en'],
+    ]);
+  });
+
+  it('tem textEn em todos os bullets da variante em inglês', () => {
+    const bullets = selectedBullets('front-en');
+    expect(bullets.length).toBeGreaterThan(0);
+    expect(bullets.filter((bullet) => !bullet.textEn)).toEqual([]);
+  });
+
+  it('tem um bullet com & e < na variante qa-pt', () => {
+    const texts = selectedBullets('qa-pt').map((bullet) => bullet.text);
+    expect(texts.some((t) => t.includes('&') && t.includes('<'))).toBe(true);
   });
 });
