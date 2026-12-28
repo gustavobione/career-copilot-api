@@ -2,6 +2,7 @@
 
 > Data: 21/12/2026 · Status: aprovado
 > Repositórios: `career-copilot-api` (este) e `career-copilot-web`.
+> **Atualizado por** `2026-12-28-claude-local-e-app-completo-design.md`: uso do Claude, fontes de vagas e ordem das entregas.
 
 ## 1. Intenção
 
@@ -33,7 +34,7 @@ portfólio full-stack (Next.js + NestJS + IA + testes) para mostrar a recrutador
 - Candidatura automática, envio automático de proposta, publicação automática de post.
 - Scraping com login, extensão com cookie, qualquer automação dentro de LinkedIn, Gupy, Catho, Workana etc.
 - Multiusuário, login, hospedagem na nuvem dos dados reais, app mobile.
-- Serviços pagos além da API de LLM configurada pelo dono.
+- Serviços pagos além do plano do Claude que o dono já tem.
 
 **Anti-objetivos (falha mesmo que "funcione")**
 - O CV adaptado contém experiência, número ou tecnologia que não está no perfil-mestre.
@@ -49,7 +50,7 @@ portfólio full-stack (Next.js + NestJS + IA + testes) para mostrar a recrutador
 - **Entrada de oportunidades só por fontes permitidas:** texto colado, URL de página pública (sem login), e-mails de alerta
   no Gmail do dono (leitura com OAuth do próprio dono), APIs/RSS públicas com termos conferidos.
 - **A ferramenta prepara, o dono clica** em aplicar, enviar e publicar. O app só registra que foi feito.
-- Custo zero além do LLM.
+- Custo zero além do plano do Claude que o dono já tem.
 - Interface em português do Brasil; código e identificadores em inglês; commits em português no imperativo.
 
 ## 4. Abordagens consideradas
@@ -75,7 +76,7 @@ career-copilot/                 (pasta de trabalho, não é repositório)
 
 ```
 [Next.js :3000] --REST/JSON--> [NestJS :3001] --Prisma--> [PostgreSQL :5432 (Docker)]
-                                     |--> LLM (Gemini ou Claude, via interface)
+                                     |--> Claude Code do dono (plano dele, sem chave de API)
                                      |--> Fontes do olheiro (Gmail, URLs públicas, APIs públicas)
                                      |--> Playwright (HTML -> PDF do CV)
 ```
@@ -99,7 +100,7 @@ Stack: NestJS, Prisma, PostgreSQL 16, Zod (validação de saída do LLM), `@nest
 | `posts` | Ideias, rascunhos, calendário semanal, amostras de voz (textos reais do dono), marcação manual "publicado" + link. |
 | `insights` | Funil e métricas; ranking de estudo. |
 | `imports` | Importa o CSV/planilha antiga de candidaturas e o export oficial do LinkedIn. |
-| `llm` | Interface `LlmProvider` com adaptadores Gemini e Claude; escolha pelo `.env`. Saídas sempre em JSON validado com Zod; se falhar a validação, uma nova tentativa e depois erro visível. |
+| `llm` | Chama o Claude Code instalado no PC, com o login do plano do dono. Saídas sempre em JSON validado com Zod; se falhar a validação, uma nova tentativa e depois erro visível. |
 
 ### 5.2 Web (`career-copilot-web`)
 
@@ -176,8 +177,8 @@ Tokens do Gmail ficam no banco local, nunca no repositório.
 
 ## 8. Decisões
 
-**Do dono:** stack Next.js + NestJS em dois repos públicos; roda só no PC; **LLM padrão = Claude (API)**, porque não usa
-os dados enviados para treino (Gemini fica como adaptador alternativo, trocável no `.env`); **o CV pode sair em qualquer
+**Do dono:** stack Next.js + NestJS em dois repos públicos; roda só no PC; **LLM = o Claude do plano
+que ele já paga, sem API** (28/12/2026); **o CV pode sair em qualquer
 idioma**, começando com `pt-BR` e `en` (28/12/2026): o perfil é escrito em português e cada idioma entra num bloco `translations`.
 
 **Do construtor (o dono pode mudar):**
@@ -191,10 +192,7 @@ idioma**, começando com `pt-BR` e `en` (28/12/2026): o perfil é escrito em por
 ## 9. Questões abertas
 
 - Quais APIs/RSS públicas entram no M5: decidir após conferir os termos de cada uma.
-- **Upload do CV em PDF (pedido do dono em 28/12/2026, para depois):** uma tela onde o dono envia o próprio PDF e os dados vão
-  direto para o banco local, nunca para os repositórios. O dono revisa o resultado antes de salvar. A definir quando entrar:
-  o marco, se o PDF original também fica guardado e como o texto vira perfil. Organizar o texto com o LLM exige enviá-lo à API
-  do Claude; nesse caso, tirar antes nome, e-mail, telefone e documentos, e pedir a confirmação do dono.
+- ~~Upload do CV em PDF~~: decidido no design de 28/12/2026, etapa 1.
 
 ## 10. Deixado para o construtor
 
