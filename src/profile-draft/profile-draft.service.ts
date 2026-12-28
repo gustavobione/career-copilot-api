@@ -30,6 +30,11 @@ export class ProfileDraftService {
     return view(await this.load());
   }
 
+  /** The draft, or an empty one that is not saved. */
+  async read(): Promise<ProfileDraft> {
+    return (await this.find()) ?? emptyDraft();
+  }
+
   /** Replaces any draft, without reading it: it may be a broken one. */
   async start(from: 'EMPTY' | 'PROFILE'): Promise<ProfileDraftView> {
     return this.store(
@@ -69,12 +74,18 @@ export class ProfileDraftService {
   }
 
   private async load(): Promise<ProfileDraft> {
+    const draft = await this.find();
+    if (!draft) {
+      throw new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
+    }
+    return draft;
+  }
+
+  private async find(): Promise<ProfileDraft | undefined> {
     const row = await this.prisma.profileDraft.findUnique({
       where: { id: DRAFT_ID },
     });
-    if (!row) {
-      throw new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
-    }
+    if (!row) return undefined;
     // As in `ProfileService.get`: parsing restores the key order, and bad
     // stored data is a 500.
     const result = ProfileDraftSchema.safeParse(row.data);
@@ -90,11 +101,19 @@ export class ProfileDraftService {
   }
 
   private async store(data: ProfileDraft): Promise<ProfileDraftView> {
-    await this.prisma.profileDraft.upsert({
-      where: { id: DRAFT_ID },
-      create: { id: DRAFT_ID, data },
-      update: { data },
-    });
+    try {
+      await this.prisma.profileDraft.upsert({
+        where: { id: DRAFT_ID },
+        create: { id: DRAFT_ID, data },
+        update: { data },
+      });
+    } catch (error) {
+      // Only the kind of error: Postgres quotes the failing row, which is
+      // personal data, and Prisma prints it.
+      const { name, code } = error as { name?: string; code?: string };
+      this.logger.error(`Falha ao salvar o rascunho: ${name} ${code ?? ''}`);
+      throw new ApiError(500, 'INTERNAL', 'Não consegui salvar o rascunho.');
+    }
     return view(data);
   }
 }

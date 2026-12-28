@@ -1,17 +1,45 @@
-import { Body, Controller, Headers, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Post, Res } from '@nestjs/common';
 import {
   ApiBody,
   ApiConsumes,
+  ApiCreatedResponse,
   ApiOkResponse,
   getSchemaPath,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { ApiErrorResponses } from '../common/api-error-responses.js';
 import { ApiError } from '../common/api-error.js';
+import { clientSignal } from '../common/client-signal.js';
+import { validateWith } from '../common/zod-validation.js';
+import type { ProfileDraftView } from '../profile-draft/profile-draft.schema.js';
+import { CvImportSchema } from './cv-import.schema.js';
 import { CvImportService, type CvText } from './cv-import.service.js';
 
 @Controller('cv-import')
 export class CvImportController {
   constructor(private readonly cvImport: CvImportService) {}
+
+  @Post('cvs')
+  @ApiBody({ schema: { $ref: getSchemaPath('CvImport') } })
+  @ApiCreatedResponse({ schema: { $ref: getSchemaPath('ProfileDraftView') } })
+  @ApiErrorResponses({
+    400: 'Corpo da requisição inválido.',
+    429: 'O limite do plano do Claude acabou.',
+    502: 'O Claude não devolveu uma resposta que desse para usar.',
+    503: 'O Claude Code não está instalado ou conectado pelo plano.',
+    504: 'O Claude demorou demais.',
+  })
+  importCv(
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ProfileDraftView> {
+    const cv = validateWith(
+      CvImportSchema,
+      body,
+      'Corpo da requisição inválido.',
+    );
+    return this.cvImport.import(cv, clientSignal(response));
+  }
 
   @Post('pdf')
   @HttpCode(200)

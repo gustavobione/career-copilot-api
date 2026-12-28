@@ -3,6 +3,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { SchemaObject } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ApiErrorBodySchema } from './common/api-error.js';
+import { CvImportSchema } from './cv-import/cv-import.schema.js';
 import { CvTextSchema } from './cv-import/cv-import.service.js';
 import { LlmStatusSchema } from './llm/llm.service.js';
 import { ProfileSchema } from './profile/profile.schema.js';
@@ -29,6 +30,7 @@ export function setupOpenApi(app: INestApplication): void {
       ProfileDraftView: toOpenApi(ProfileDraftViewSchema),
       LlmStatus: toOpenApi(LlmStatusSchema),
       CvText: toOpenApi(CvTextSchema),
+      CvImport: toOpenApi(CvImportSchema),
       ApiError: toOpenApi(ApiErrorBodySchema),
     },
   };
