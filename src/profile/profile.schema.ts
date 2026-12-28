@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { ptBR } from 'zod/locales';
-import { ApiError } from '../common/api-error.js';
+import { validateWith } from '../common/zod-validation.js';
 
 const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Id = z.string().regex(/^[a-z0-9-]+$/); // slug, e.g. "acme-qa-1"
@@ -173,19 +172,6 @@ export type Profile = z.infer<typeof ProfileSchema>;
 export type Bullet = z.infer<typeof Bullet>;
 export type Variant = z.infer<typeof Variant>;
 
-// Per-parse locale, so the global Zod config stays untouched.
-const { localeError } = ptBR();
-
 export function validateProfile(input: unknown): Profile {
-  const result = ProfileSchema.safeParse(input, { error: localeError });
-  if (result.success) return result.data;
-  throw new ApiError(
-    400,
-    'VALIDATION_ERROR',
-    'Perfil inválido.',
-    result.error.issues.map((issue) => ({
-      path: issue.path.map(String).join('.') || '(raiz)',
-      message: issue.message,
-    })),
-  );
+  return validateWith(ProfileSchema, input, 'Perfil inválido.');
 }

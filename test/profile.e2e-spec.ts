@@ -1,0 +1,148 @@
+import { readFileSync } from 'node:fs';
+import { type INestApplication, Logger } from '@nestjs/common';
+import request from 'supertest';
+import { createApp } from '../src/app.factory.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  parseProfileYaml,
+  stringifyProfileYaml,
+} from '../src/profile/profile.yaml.js';
+import { resetDb } from './db.js';
+import { makeProfile } from './fixtures/profile.js';
+
+const example = readFileSync(
+  new URL('../examples/profile.example.yaml', import.meta.url),
+  'utf8',
+);
+
+describe('Profile (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    app = await createApp();
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const http = () => request(app.getHttpServer());
+  const importYaml = (yaml: string) =>
+    http().post('/profile/import').send({ yaml });
+
+  it('GET /profile sem perfil → 404 NOT_FOUND', async () => {
+    const res = await http().get('/profile').expect(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('POST /profile/import com o exemplo → 201 e GET devolve o mesmo perfil', async () => {
+    const imported = await importYaml(example).expect(201);
+    expect(imported.body).toEqual(parseProfileYaml(example));
+
+    const res = await http().get('/profile').expect(200);
+    expect(res.body).toEqual(imported.body);
+  });
+
+  it('importar duas vezes mantém um perfil só e o segundo vence', async () => {
+    await importYaml(example).expect(201);
+    await importYaml(stringifyProfileYaml(makeProfile())).expect(201);
+
+    expect(await prisma.profile.count()).toBe(1);
+    const res = await http().get('/profile').expect(200);
+    expect(res.body).toEqual(makeProfile());
+  });
+
+  it('PUT /profile salva e devolve o perfil', async () => {
+    const res = await http().put('/profile').send(makeProfile()).expect(200);
+    expect(res.body).toEqual(makeProfile());
+
+    const saved = await http().get('/profile').expect(200);
+    expect(saved.body).toEqual(makeProfile());
+  });
+
+  it('YAML com erro de sintaxe → 400 YAML_PARSE_ERROR com a linha', async () => {
+    const res = await importYaml('a: [1, 2').expect(400);
+    expect(res.body.error.code).toBe('YAML_PARSE_ERROR');
+    expect(res.body.error.issues[0].path).toMatch(/^linha/);
+  });
+
+  it('PUT com variante apontando para bullet inexistente → 400 e mantém o anterior', async () => {
+    await http().put('/profile').send(makeProfile()).expect(200);
+    const invalid = makeProfile();
+    invalid.identity.name = 'Outra Pessoa';
+    invalid.variants[0].bulletIds.push('sumiu');
+
+    const res = await http().put('/profile').send(invalid).expect(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+
+    const saved = await http().get('/profile').expect(200);
+    expect(saved.body).toEqual(makeProfile());
+  });
+
+  it('PUT com JSON malformado → 400 no formato de erro', async () => {
+    const res = await http()
+      .put('/profile')
+      .set('Content-Type', 'application/json')
+      .send('{"identity":')
+      .expect(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.message).toEqual(expect.any(String));
+  });
+
+  it.each([
+    ['sem corpo', undefined, '(raiz)'],
+    ['sem yaml', {}, 'yaml'],
+    ['com yaml que não é texto', { yaml: 42 }, 'yaml'],
+  ])('import %s → 400 VALIDATION_ERROR', async (_, body, path) => {
+    const res = await http().post('/profile/import').send(body).expect(400);
+    expect(res.body.error).toEqual({
+      code: 'VALIDATION_ERROR',
+      message: 'Corpo da requisição inválido.',
+      issues: [{ path, message: expect.stringMatching(/inválid/i) }],
+    });
+  });
+
+  it('perfil salvo que não passa no schema → 500 INTERNAL', async () => {
+    await prisma.profile.create({ data: { id: 1, data: { identity: {} } } });
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+
+    const res = await http().get('/profile').expect(500);
+    expect(res.body.error.code).toBe('INTERNAL');
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('GET /profile/export → YAML para download igual ao salvo', async () => {
+    await http().put('/profile').send(makeProfile()).expect(200);
+
+    const res = await http().get('/profile/export').expect(200);
+    expect(res.headers['content-type']).toBe('text/yaml; charset=utf-8');
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="profile.yaml"',
+    );
+    expect(res.text).toContain('Acme Fictícia');
+    expect(parseProfileYaml(res.text)).toEqual(makeProfile());
+  });
+
+  it('o YAML exportado segue a ordem do schema', async () => {
+    await http().put('/profile').send(makeProfile()).expect(200);
+
+    const res = await http().get('/profile/export').expect(200);
+    expect(res.text).toMatch(/^identity:/);
+    expect(res.text).toMatch(/- id: acme-1\n\s+text:/);
+  });
+
+  it('GET /profile/export sem perfil → 404 em JSON, sem anexo', async () => {
+    const res = await http().get('/profile/export').expect(404);
+    expect(res.headers['content-type']).toMatch(/^application\/json/);
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+});
