@@ -12,7 +12,7 @@ Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-w
 
 - Perfil-mestre no Postgres, com importação e exportação em YAML. A validação é estrita: campo desconhecido ou referência quebrada dá erro.
 - Variantes de CV em HTML e PDF, em uma coluna, para o ATS conseguir ler.
-- CV em `pt-BR` e `en`, com a estrutura pronta para outros idiomas. Se falta uma tradução, a API avisa qual é, sem misturar idiomas (só o nome de uma skill fica no original).
+- CV em `pt-BR` e `en`, com a estrutura pronta para outros idiomas. Se falta uma tradução, a API avisa qual é, sem misturar idiomas (o nome de empresa, projeto, instituição ou skill e a localização podem ficar no original).
 - Rotas documentadas no Swagger.
 - Testes unitários e de ponta a ponta, com Postgres e Chromium de verdade.
 
