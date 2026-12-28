@@ -71,6 +71,7 @@ describe('formatPeriod', () => {
     );
     expect(formatPeriod('2026-01', null, 'en')).toBe('Jan 2026 – Present');
   });
+
 });
 
 describe('headings', () => {
@@ -330,6 +331,13 @@ describe('renderResumeHtml', () => {
     expect(html).toContain(
       'h1, h2, h3, .meta:not(:last-child) { break-after: avoid; }',
     );
+  });
+
+  // In a wrapping line, the address moves down whole instead of breaking at a
+  // hyphen, which text extractors would drop.
+  it('um link não quebra de linha no hífen', () => {
+    const html = renderResumeHtml(makeProfile(), 'qa-pt');
+    expect(html).toMatch(/\ba\s*{[^}]*display: inline-block;/);
   });
 
   const whole = (word: string) => `<span class="nowrap">${word}</span>`;

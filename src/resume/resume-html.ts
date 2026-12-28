@@ -297,7 +297,7 @@ h2 { margin: 14pt 0 6pt; border-bottom: 1px solid #999; font-size: 11.5pt; text-
 h3 { margin: 8pt 0 0; font-size: 10.5pt; }
 p { margin: 2pt 0; }
 ul { margin: 3pt 0 0; padding-left: 14pt; }
-a { color: inherit; text-decoration: none; }
+a { display: inline-block; color: inherit; text-decoration: none; }
 .headline { font-size: 12.5pt; }
 .contact, .meta { color: #444; font-size: 10pt; }
 .skills { padding: 0; list-style: none; }
