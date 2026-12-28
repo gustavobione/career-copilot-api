@@ -1,65 +1,70 @@
 # career-copilot · API
 
-> Um "olheiro" pessoal de vagas e freelas: encontra oportunidades em fontes permitidas, dá nota de aderência,
-> escolhe ou adapta o CV **sem inventar nada**, acompanha o funil e mostra o que estudar para conseguir mais vagas.
+[![CI](https://github.com/gustavobione/career-copilot-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gustavobione/career-copilot-api/actions/workflows/ci.yml)
 
-🚧 **Em construção** — hoje é o esqueleto da arquitetura. Acompanhe o [roadmap](#roadmap).
+Estou construindo esta ferramenta para organizar a minha busca por vagas e freelas.
+Hoje ela guarda o meu perfil profissional e gera o CV em PDF a partir dele.
+O plano é que ela também compare vagas com o perfil e acompanhe as candidaturas.
 
-Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-web)
+Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-web) (as telas de Perfil e CVs estão prontas; as outras ainda estão em construção)
+
+## O que já funciona
+
+- Perfil-mestre no Postgres, com importação e exportação em YAML. A validação é estrita: campo desconhecido ou referência quebrada dá erro.
+- Variantes de CV em HTML e PDF, em uma coluna, para o ATS conseguir ler.
+- CV em `pt-BR` e `en`, com a estrutura pronta para outros idiomas. Se falta uma tradução, a API avisa qual é, sem misturar idiomas (o nome de empresa, projeto, instituição ou skill e a localização podem ficar no original).
+- Rotas documentadas no Swagger.
+- Testes unitários e de ponta a ponta, com Postgres e Chromium de verdade.
 
 ## Arquitetura
 
 ```
-[Next.js :3000] --REST/JSON--> [NestJS :3001] --Prisma--> [PostgreSQL :5432 (Docker)]
-                                     |--> LLM (Claude)
-                                     |--> Fontes do olheiro (alertas no Gmail, páginas e APIs públicas)
-                                     |--> Playwright (HTML -> PDF do CV)
+[Web: Next.js :3000] --REST--> [API: NestJS :3001] --Prisma--> [PostgreSQL 16 no Docker]
+                                        |
+                                        +--> Playwright: HTML -> PDF do CV
+                                        +--> (planejado) Claude e fontes de vagas
 ```
 
-| Módulo | Para quê |
-|---|---|
-| `profile` | Perfil-mestre (fonte única da verdade da carreira) e variantes de CV |
-| `resume` | CV em HTML/PDF, amigável a ATS; CV adaptado para a vaga |
-| `opportunities` | Vagas de emprego e freelas |
-| `scout` | O olheiro: coleta, deduplica e analisa oportunidades |
-| `matching` | Nota de aderência 0–100, lacunas e recomendação |
-| `applications` | Candidaturas, propostas, etapas e follow-ups |
-| `insights` | Funil, conversão e ranking do que estudar |
-| `posts` | Ideias e rascunhos para o LinkedIn (publicação manual) |
-| `imports` | Importa planilha antiga e export oficial do LinkedIn |
-| `llm` | Acesso ao modelo de linguagem |
+## Como rodar
 
-## Princípios
-
-- **Roda só no seu PC.** Dados reais nunca vão para o repositório nem para a nuvem; aqui só há dados fictícios.
-- **Nada automático em sites de terceiros.** Sem bot, sem scraping com login, sem candidatura ou post automático: a ferramenta prepara, a pessoa clica.
-- **Não inventa.** Todo bullet do CV adaptado aponta para um fato do perfil-mestre, e um validador barra números ou tecnologias que não existem nele.
-
-## Rodando local
-
-Requisitos: Node 22+, Docker.
+Precisa do Node LTS (22.22.3+, 24.15+ ou 26) e do Docker aberto.
 
 ```bash
 npm install
-cp .env.example .env
-npm run db:up          # Postgres em 127.0.0.1:5432
-npx playwright install chromium
-npm run start:dev      # http://127.0.0.1:3001
+cp .env.example .env              # só na primeira vez que clonar
+npx playwright install chromium   # navegador que gera o PDF
+npm run dev                       # sobe o Postgres, aplica as migrações e inicia a API
 ```
 
-Testes: `npm test` (unitários) e `npm run test:e2e`.
+Com a API rodando, em outro terminal:
+
+```bash
+npm run seed                      # carrega um perfil de exemplo, fictício
+```
+
+- Documentação das rotas: http://127.0.0.1:3001/docs
+- CV de exemplo em PDF: http://127.0.0.1:3001/resumes/variants/qa-pt/pdf
+
+`npm run seed` não substitui um perfil que já existe. Para trocar pelo seu: `npm run seed -- caminho/do/perfil.yaml`.
+
+Testes: `npm test` (unitários) e `npm run test:e2e` (precisam do Postgres no ar: `npm run db:up`).
+
+## Decisões
+
+- **Roda só no meu computador.** A API escuta em `127.0.0.1`, o banco é local e o repositório só tem dados fictícios.
+- **Nada de inventar.** Uma variante de CV escolhe e ordena itens que já estão no perfil. Quando o app passar a adaptar textos com IA (M4), um validador vai barrar número ou tecnologia que não esteja lá.
+- **Sem automação em sites de terceiros.** Nada de bot, scraping com login ou candidatura automática. A ferramenta prepara, e quem clica sou eu.
 
 ## Roadmap
 
-- [x] Esqueleto da arquitetura
-- [ ] M0 — Fundação (CI, health, formato de erro, seeds fictícios)
-- [ ] M1 — Perfil-mestre + CV em PDF
-- [ ] M2 — Colar vaga → nota de aderência e lacunas
-- [ ] M3 — Candidaturas, pipeline e follow-ups
-- [ ] M4 — CV adaptado, carta e proposta de freela (anti-invenção)
-- [ ] M5 — Olheiro: alertas do Gmail, páginas e APIs públicas
-- [ ] M6 — Dados e "o que estudar"
-- [ ] M7 — Posts do LinkedIn
-- [ ] M8 — Demo pública com dados fictícios
+- [x] M0: base da API (banco, formato de erro, dados fictícios e CI)
+- [ ] M1: perfil-mestre e CV em PDF (em andamento: as telas de Perfil e CVs já estão prontas)
+- [ ] M2: colar uma vaga e ver nota de aderência e lacunas
+- [ ] M3: candidaturas, funil e follow-ups
+- [ ] M4: CV adaptado, carta e proposta de freela
+- [ ] M5: busca de vagas em alertas do Gmail, páginas e APIs públicas
+- [ ] M6: dados e o que estudar
+- [ ] M7: rascunhos de posts para o LinkedIn
+- [ ] M8: demo pública com dados fictícios
 
-Design completo: [docs/superpowers/specs](docs/superpowers/specs/2026-12-21-career-copilot-design.md).
+O design completo está em [docs/superpowers/specs](docs/superpowers/specs/2026-12-21-career-copilot-design.md).

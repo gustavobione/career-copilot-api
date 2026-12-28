@@ -94,7 +94,7 @@ Stack: NestJS, Prisma, PostgreSQL 16, Zod (validação de saída do LLM), `@nest
 | `opportunities` | Entidade única para vaga e freela (`kind: JOB \| FREELANCE`). Texto bruto, fonte, link, empresa/cliente, contrato, modelo, local, salário/orçamento, prazo, requisitos extraídos, nota e relatório de aderência, estado no radar (`NEW, SAVED, DISMISSED, APPLIED`), hash para deduplicar. |
 | `scout` | Fontes plugáveis (interface `OpportunitySource`). Coleta, normaliza, deduplica e manda para a análise. Execução manual ("buscar agora") e agendada enquanto a API estiver rodando. |
 | `matching` | Extrai requisitos (skill, obrigatório/desejável, senioridade) e calcula a nota 0–100 com o perfil: o que bate, o que falta, alertas (salário abaixo do mínimo, modelo/cidade fora do alvo) e a recomendação (aplicar / talvez / pular). Escolhe a variante de CV com maior aderência. |
-| `resume` | Renderiza variante ou CV adaptado em HTML de 1 coluna (amigável a ATS) e PDF via Playwright, em PT e EN. CV adaptado: reordena e reescreve bullets do perfil para a vaga + relatório do que mudou + carta curta opcional. |
+| `resume` | Renderiza variante ou CV adaptado em HTML de 1 coluna (amigável a ATS) e PDF via Playwright, em qualquer idioma cadastrado (começa com `pt-BR` e `en`); nunca mistura idiomas. CV adaptado: reordena e reescreve bullets do perfil para a vaga + relatório do que mudou + carta curta opcional. |
 | `applications` | Candidaturas e propostas: data, plataforma, CV usado, texto enviado, etapa atual, histórico de etapas, resultado, próximo follow-up. Para freela: preço, prazo, texto da proposta. |
 | `posts` | Ideias, rascunhos, calendário semanal, amostras de voz (textos reais do dono), marcação manual "publicado" + link. |
 | `insights` | Funil e métricas; ranking de estudo. |
@@ -177,7 +177,8 @@ Tokens do Gmail ficam no banco local, nunca no repositório.
 ## 8. Decisões
 
 **Do dono:** stack Next.js + NestJS em dois repos públicos; roda só no PC; **LLM padrão = Claude (API)**, porque não usa
-os dados enviados para treino (Gemini fica como adaptador alternativo, trocável no `.env`).
+os dados enviados para treino (Gemini fica como adaptador alternativo, trocável no `.env`); **o CV pode sair em qualquer
+idioma**, começando com `pt-BR` e `en` (28/12/2026): o perfil é escrito em português e cada idioma entra num bloco `translations`.
 
 **Do construtor (o dono pode mudar):**
 
@@ -190,6 +191,10 @@ os dados enviados para treino (Gemini fica como adaptador alternativo, trocável
 ## 9. Questões abertas
 
 - Quais APIs/RSS públicas entram no M5: decidir após conferir os termos de cada uma.
+- **Upload do CV em PDF (pedido do dono em 28/12/2026, para depois):** uma tela onde o dono envia o próprio PDF e os dados vão
+  direto para o banco local, nunca para os repositórios. O dono revisa o resultado antes de salvar. A definir quando entrar:
+  o marco, se o PDF original também fica guardado e como o texto vira perfil. Organizar o texto com o LLM exige enviá-lo à API
+  do Claude; nesse caso, tirar antes nome, e-mail, telefone e documentos, e pedir a confirmação do dono.
 
 ## 10. Deixado para o construtor
 
