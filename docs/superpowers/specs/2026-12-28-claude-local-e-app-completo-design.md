@@ -57,6 +57,9 @@ Se a regra do plano mudar, só o módulo `llm` é trocado. C fica como saída de
 | Ideias de post | Temas escolhidos | só pesquisa na web |
 | Rascunho de post | A ideia, itens do perfil e exemplos de texto do dono | nenhuma |
 
+O dono também pode mandar ocultar termos. Eles ficam guardados só no banco local, valem para todas as importações
+seguintes e podem ser vistos e tirados da lista quando ele quiser.
+
 Texto de vaga vem de fora e pode trazer instruções escondidas. Por isso a chamada que pesquisa na web nunca recebe dados do
 perfil, e a que recebe dados do perfil nunca tem ferramenta.
 
