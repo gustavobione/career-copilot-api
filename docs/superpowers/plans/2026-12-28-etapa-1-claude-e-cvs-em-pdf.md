@@ -117,7 +117,7 @@ type HiddenKind = 'NOME' | 'EMAIL' | 'TELEFONE' | 'DOCUMENTO' | 'ENDERECO' | 'LO
 type Hidden = { placeholder: string; value: string; kind: HiddenKind }; // "[EMAIL_1]"
 type FoundIdentity = { name: string; location: string; email: string; phone: string; links: { label: string; url: string }[] }; // '' = não achou
 function hidePersonalData(text: string): { text: string; hidden: Hidden[]; identity: FoundIdentity };
-function hideAgain(text: string, hidden: Hidden[]): string;
+function hideAgain(text: string, hidden: Hidden[]): { text: string; hidden: Hidden[] }; // troca os valores já conhecidos e oculta e-mail, telefone, documento, endereço e link novos, seguindo a numeração
 function restore<T>(value: T, hidden: Hidden[]): T; // percorre objetos e listas
 function detectLanguage(text: string): Language;
 type CvText = { lang: Language; text: string; hidden: Hidden[]; identity: FoundIdentity };
@@ -127,12 +127,12 @@ Rota: `POST /cv-import/pdf` (corpo `application/pdf`) → 200 `CvText`.
 Regras:
 - Parser `raw` só para `application/pdf`, limite 5 MB. Outro tipo → 415; vazio ou não PDF → 422 "Este arquivo não é um PDF válido."; senha → 422 "Este PDF tem senha. Salve uma cópia sem senha."; menos de 200 caracteres visíveis → 422 "Este PDF só tem imagem, então não dá para ler o texto. Exporte o CV de novo pelo Google Docs ou Word."; grande → 413 "O PDF tem mais de 5 MB.".
 - CORS passa a aceitar também `http://127.0.0.1:3000`, porque a web responde nos dois endereços.
-- Nome: primeira linha com 2 a 6 palavras só de letras. Some o nome completo e cada parte com 3 letras ou mais que não seja `da/de/do/das/dos/e`, sem diferenciar maiúsculas nem acentos, como palavra inteira.
+- Nome: a primeira, entre as 8 primeiras linhas, com 2 a 6 palavras só de letras. Some o nome completo e cada parte com 3 letras ou mais que não seja `da/de/do/das/dos/e`, sem diferenciar maiúsculas nem acentos, como palavra inteira.
 - Links: `http(s)://…`, `www.…` ou `domínio.tld/caminho`. `Next.js`, `Node.js` e `C#/.NET` não são links. Rótulo pelo domínio (LinkedIn, GitHub, Behance; senão o domínio). Sem `https://`, a `url` ganha.
 - Documentos: CPF, RG com o rótulo e CEP. Endereço: trecho que começa em Rua/Av./Avenida/Travessa/Alameda até o fim da linha ou ` | `/` · `. Local: `Cidade, UF`, `Cidade - UF` ou `Cidade/UF` nas 8 primeiras linhas.
 - Mesmo valor recebe sempre a mesma marca. `restore(hidePersonalData(t).text)` devolve `t`.
 
-- [ ] **Step 1: Testes que falham:** cada regra acima com textos fictícios; em especial `ANA EXEMPLO` e `github.com/anaexemplo` não sobram; `Next.js` fica; telefone `(81) 90000-0000` e `+55 81 90000-0000`; período `2022 - 2024` e números de métrica não viram telefone; ida e volta devolve o original; `detectLanguage` nos dois idiomas do exemplo. e2e: PDF gerado com `PdfService` a partir do perfil de exemplo → texto com os itens e sem nome, e-mail, telefone e links; os erros 413, 415 e 422; `multipart/form-data` → recusado; preflight aceito de `http://127.0.0.1:3000` e negado de outra origem.
+- [ ] **Step 1: Testes que falham:** cada regra acima com textos fictícios; em especial `ANA EXEMPLO` e `github.com/anaexemplo` não sobram; `Next.js` fica; telefone `(81) 90000-0000` e `+55 81 90000-0000`; período `2022 - 2024` e números de métrica não viram telefone; ida e volta devolve o original; `hideAgain` oculta um e-mail digitado depois e `restore` o devolve; `detectLanguage` nos dois idiomas do exemplo. e2e: PDF gerado com `PdfService` a partir do perfil de exemplo → texto com os itens e sem nome, e-mail, telefone e links; os erros 413, 415 e 422; `multipart/form-data` → recusado; preflight aceito de `http://127.0.0.1:3000` e negado de outra origem.
 - [ ] **Step 2:** rodar → FAIL. **Step 3:** implementar. **Step 4:** testes, lint e tipos → PASS.
 - [ ] **Step 5:** Commits: `feat: lê o texto do CV em PDF` e `feat: tira os dados pessoais do texto do CV`.
 
@@ -205,9 +205,9 @@ Regras de `mergeCv`:
 
 **Interfaces — Consumes:** tudo das Tasks 1 a 4. **Produces:** `POST /cv-import/cvs`, corpo `CvImport = { fileName: string (1–200); lang; text: string (1–60000); hidden: Hidden[]; identity: FoundIdentity }` → 201 `ProfileDraftView`.
 
-Regras: `hideAgain` no texto recebido e em tudo que vai para `pair-translations`; texto entre `<curriculo>` e `</curriculo>`, com essas marcas retiradas do conteúdo; importações uma por vez, do começo ao fim; sem rascunho, cria um vazio; o rascunho só muda se tudo der certo; cliente que desconecta cancela a chamada.
+Regras: `hideAgain` no texto recebido (a lista devolvida por ele é a que `restore` usa) e em cada item que vai para `pair-translations`, somando os dados de `identity` do rascunho; texto entre `<curriculo>` e `</curriculo>`, com essas marcas retiradas do conteúdo; importações uma por vez, do começo ao fim; sem rascunho, cria um vazio; o rascunho só muda se tudo der certo; cliente que desconecta cancela a chamada.
 
-- [ ] **Step 1: Testes que falham (e2e, com o Claude simulado):** PDF do exemplo em português → rascunho com as experiências e a variante; depois o em inglês → traduções nos mesmos itens; o que chegou ao Claude simulado não tem nome, e-mail, telefone nem link; limite → 429 e rascunho anterior intacto; resposta inválida → 502 e rascunho intacto; desconectar encerra o processo; duas importações juntas → as duas variantes no rascunho.
+- [ ] **Step 1: Testes que falham (e2e, com o Claude simulado):** PDF do exemplo em português → rascunho com as experiências e a variante; depois o em inglês → traduções nos mesmos itens; o que chegou ao Claude simulado não tem nome, e-mail, telefone nem link, nem quando o texto recebido traz um contato novo; limite → 429 e rascunho anterior intacto; resposta inválida → 502 e rascunho intacto; desconectar encerra o processo; duas importações juntas → as duas variantes no rascunho.
 - [ ] **Step 2–4:** FAIL → implementar → PASS (testes, e2e, lint, tipos).
 - [ ] **Step 5: Conferência real:** API na porta 3901 com `career_copilot_test`, sem `CLAUDE_PATH`; importar os dois PDFs do perfil de **exemplo**; anotar tempo e notas geradas. No máximo 4 chamadas ao Claude. Não usar CV real.
 - [ ] **Step 6:** Commit: `feat: importa CV em PDF para o rascunho`.
