@@ -185,7 +185,7 @@ export function emptyDraft(): ProfileDraft {
 }
 
 /** Every translatable field in every language, '' where there is none. */
-function allTranslations<Field extends string>(
+export function allTranslations<Field extends string>(
   source: Partial<
     Record<TranslationLanguage, Partial<Record<Field, string>>>
   > = {},
