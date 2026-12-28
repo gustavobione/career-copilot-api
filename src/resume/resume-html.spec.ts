@@ -333,6 +333,13 @@ describe('renderResumeHtml', () => {
     );
   });
 
+  it('a descrição do projeto não fica separada dos bullets', () => {
+    const html = renderResumeHtml(makeProfile(), 'qa-pt');
+    expect(html).toContain(
+      'article > p:not(:last-child) { break-after: avoid; }',
+    );
+  });
+
   // In a wrapping line, the address moves down whole instead of breaking at a
   // hyphen, which text extractors would drop.
   it('um link não quebra de linha no hífen', () => {

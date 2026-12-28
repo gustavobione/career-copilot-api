@@ -304,6 +304,7 @@ a { display: inline-block; color: inherit; text-decoration: none; }
 .skills li { display: inline; }
 .skills li:not(:last-child)::after { content: ","; }
 h1, h2, h3, .meta:not(:last-child) { break-after: avoid; }
+article > p:not(:last-child) { break-after: avoid; }
 li { break-inside: avoid; }
 .nowrap { white-space: nowrap; }
 @media screen {
