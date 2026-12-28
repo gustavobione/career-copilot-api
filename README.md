@@ -47,6 +47,11 @@ npm run dev            # sobe o Postgres, aplica as migrações e inicia em http
 A API lê o arquivo `.env` sozinha. Só ao clonar o projeto pela primeira vez é preciso criá-lo, a partir do `.env.example`
 (ele fica fora do Git porque vai guardar a chave da IA). Para gerar PDFs: `npx playwright install chromium`.
 
+Para carregar o perfil de exemplo (fictício): `npm run seed`. Para substituir o perfil pelo seu:
+`npm run seed -- caminho/do/perfil.yaml`.
+
+Com a API rodando, a documentação das rotas fica em http://127.0.0.1:3001/docs.
+
 Testes: `npm test` (unitários) e `npm run test:e2e`.
 
 ## Roadmap
