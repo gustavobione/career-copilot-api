@@ -27,7 +27,7 @@ Front-end: [career-copilot-web](https://github.com/gustavobione/career-copilot-w
 
 ## Como rodar
 
-Precisa de Node 22.12 ou mais novo e do Docker aberto.
+Precisa do Node LTS (22.22.3+, 24.15+ ou 26) e do Docker aberto.
 
 ```bash
 npm install
