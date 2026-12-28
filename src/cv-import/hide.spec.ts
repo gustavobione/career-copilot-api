@@ -1,4 +1,9 @@
-import { hideAgain, hidePersonalData, restore } from './hide.js';
+import {
+  hideAgain,
+  hidePersonalData,
+  restore,
+  withIdentities,
+} from './hide.js';
 
 const CV = `Ana Exemplo
 Recife - PE | (81) 90000-0000 | ana@example.com
@@ -360,5 +365,77 @@ describe('restore', () => {
       a: 'dez.com e um.com',
       b: ['[LINK_2]', 3, null, { c: 'um.comum.com' }],
     });
+  });
+});
+
+describe('withIdentities', () => {
+  const empty = { name: '', location: '', email: '', phone: '', links: [] };
+  const identity = {
+    name: 'Ana Exemplo',
+    location: 'Recife-PE',
+    email: 'ana@example.com',
+    phone: '(81) 90000-0000',
+    links: [{ label: 'GitHub', url: 'https://github.com/anaexemplo' }],
+  };
+  const item = (placeholder: string, value: string) => ({
+    placeholder,
+    value,
+    kind: placeholder.slice(1, placeholder.indexOf('_')) as 'NOME',
+  });
+
+  it('junta os valores da identidade, cada um com o seu tipo', () => {
+    expect(withIdentities([], identity)).toEqual([
+      item('[NOME_1]', 'Ana Exemplo'),
+      item('[LOCAL_1]', 'Recife-PE'),
+      item('[EMAIL_1]', 'ana@example.com'),
+      item('[TELEFONE_1]', '(81) 90000-0000'),
+      item('[LINK_1]', 'https://github.com/anaexemplo'),
+      item('[LINK_2]', 'github.com/anaexemplo'),
+    ]);
+  });
+
+  it('não repete o que já está na lista e segue a numeração', () => {
+    const known = [
+      item('[NOME_4]', 'Ana Exemplo'),
+      item('[EMAIL_2]', 'outra@example.com'),
+    ];
+
+    const result = withIdentities(known, {
+      ...empty,
+      name: 'Bia Modelo',
+      email: ' outra@example.com ',
+    });
+
+    expect(result).toEqual([...known, item('[NOME_5]', 'Bia Modelo')]);
+    expect(known).toHaveLength(2);
+  });
+
+  it('o mesmo valor em outro tipo entra, e duas identidades não repetem', () => {
+    const known = [item('[OUTRO_1]', 'Ana Exemplo')];
+    const name = { ...empty, name: 'Ana Exemplo' };
+
+    expect(withIdentities(known, name, name)).toEqual([
+      ...known,
+      item('[NOME_1]', 'Ana Exemplo'),
+    ]);
+  });
+
+  it('ignora o que está vazio', () => {
+    const blank = {
+      ...empty,
+      name: '  ',
+      links: [{ label: 'Site', url: '' }],
+    };
+    expect(withIdentities([], blank)).toEqual([]);
+  });
+
+  it('esconde o site escrito sem o protocolo', () => {
+    const hidden = withIdentities([], {
+      ...empty,
+      links: [{ label: 'Site', url: 'https://www.anaexemplo.dev/' }],
+    });
+    const body = `${'linha\n'.repeat(9)}Veja anaexemplo.dev hoje.`;
+
+    expect(hideAgain(body, hidden).text).not.toContain('anaexemplo');
   });
 });

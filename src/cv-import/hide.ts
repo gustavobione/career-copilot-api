@@ -167,6 +167,44 @@ export function hideAgain(
   return replace(spans, hidden);
 }
 
+/**
+ * The list plus what these identities say, for `hideAgain`: a text may hold
+ * the owner's data though nothing in it was recognized.
+ */
+export function withIdentities(
+  hidden: Hidden[],
+  ...identities: FoundIdentity[]
+): Hidden[] {
+  const list = [...hidden];
+  const add = (kind: HiddenKind, raw: string) => {
+    const value = raw.trim();
+    const known = list.some(
+      (item) => item.kind === kind && item.value === value,
+    );
+    if (!value || known) return;
+    const numbers = list.flatMap(({ placeholder }) =>
+      [...placeholder.matchAll(PLACEHOLDER)]
+        .filter((match) => match[1] === kind)
+        .map((match) => Number(match[2])),
+    );
+    const placeholder = `[${kind}_${Math.max(0, ...numbers) + 1}]`;
+    list.push({ placeholder, value, kind });
+  };
+  for (const { name, location, email, phone, links } of identities) {
+    add('NOME', name);
+    add('LOCAL', location);
+    add('EMAIL', email);
+    add('TELEFONE', phone);
+    for (const { url } of links) {
+      add('LINK', url);
+      // And as a CV may write it: a site with no path has nothing else to be
+      // told by.
+      add('LINK', url.replace(/^\s*https?:\/\/(?:www\.)?|\/+\s*$/gi, ''));
+    }
+  }
+  return list;
+}
+
 /** Puts the values back into every string of an object or list. */
 export function restore<T>(value: T, hidden: Hidden[]): T {
   const values = new Map(hidden.map((item) => [item.placeholder, item.value]));
