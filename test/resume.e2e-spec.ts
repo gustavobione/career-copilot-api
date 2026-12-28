@@ -8,6 +8,7 @@ import { LANGUAGES } from '../src/profile/languages.js';
 import { parseProfileYaml } from '../src/profile/profile.yaml.js';
 import { PdfService } from '../src/resume/pdf.service.js';
 import { resetDb } from './db.js';
+import { expectDocumentedErrors } from './docs.js';
 
 const example = readFileSync(
   new URL('../examples/profile.example.yaml', import.meta.url),
@@ -156,5 +157,15 @@ describe('Resume (e2e)', { timeout: 60_000 }, () => {
     expect(content('/resumes/variants/{id}/pdf')).toEqual({
       'application/pdf': { schema: { type: 'string', format: 'binary' } },
     });
+  });
+
+  it.each([
+    ['/resumes/variants', ['default']],
+    ['/resumes/variants/{id}/html', ['404', '422', 'default']],
+    ['/resumes/variants/{id}/pdf', ['404', '422', 'default']],
+  ])('GET /docs-json documenta os erros de %s', async (path, keys) => {
+    const { body } = await http().get('/docs-json').expect(200);
+
+    expectDocumentedErrors(body.paths[path].get.responses, keys);
   });
 });

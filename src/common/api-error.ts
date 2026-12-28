@@ -7,26 +7,31 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { z } from 'zod';
 
-export type ApiErrorCode =
-  | 'VALIDATION_ERROR'
-  | 'YAML_PARSE_ERROR'
-  | 'NOT_FOUND'
-  | 'TRANSLATION_MISSING'
-  | 'INTERNAL';
+const ApiErrorIssueSchema = z.object({
+  path: z.string(),
+  message: z.string(),
+});
 
-export interface ApiErrorIssue {
-  path: string;
-  message: string;
-}
+/** The body of every error response, also published in the OpenAPI docs. */
+export const ApiErrorBodySchema = z.object({
+  error: z.object({
+    code: z.enum([
+      'VALIDATION_ERROR',
+      'YAML_PARSE_ERROR',
+      'NOT_FOUND',
+      'TRANSLATION_MISSING',
+      'INTERNAL',
+    ]),
+    message: z.string(),
+    issues: z.array(ApiErrorIssueSchema).optional(),
+  }),
+});
 
-export interface ApiErrorBody {
-  error: {
-    code: ApiErrorCode;
-    message: string;
-    issues?: ApiErrorIssue[];
-  };
-}
+export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
+export type ApiErrorCode = ApiErrorBody['error']['code'];
+export type ApiErrorIssue = z.infer<typeof ApiErrorIssueSchema>;
 
 export class ApiError extends HttpException {
   constructor(

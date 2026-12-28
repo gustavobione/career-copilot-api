@@ -2,7 +2,12 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { SchemaObject } from '@nestjs/swagger';
 import { z } from 'zod';
+import { ApiErrorBodySchema } from './common/api-error.js';
 import { ProfileSchema } from './profile/profile.schema.js';
+
+function toOpenApi(schema: z.ZodType): SchemaObject {
+  return z.toJSONSchema(schema, { target: 'openapi-3.0' }) as SchemaObject;
+}
 
 /** Serves the API docs: UI at `/docs`, JSON at `/docs-json`. */
 export function setupOpenApi(app: INestApplication): void {
@@ -12,10 +17,9 @@ export function setupOpenApi(app: INestApplication): void {
     ...document.components,
     schemas: {
       ...document.components?.schemas,
-      // The web app generates its TypeScript types from this component.
-      Profile: z.toJSONSchema(ProfileSchema, {
-        target: 'openapi-3.0',
-      }) as SchemaObject,
+      // The web app generates its TypeScript types from these components.
+      Profile: toOpenApi(ProfileSchema),
+      ApiError: toOpenApi(ApiErrorBodySchema),
     },
   };
   SwaggerModule.setup('docs', app, document);

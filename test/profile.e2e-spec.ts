@@ -9,6 +9,7 @@ import {
   stringifyProfileYaml,
 } from '../src/profile/profile.yaml.js';
 import { resetDb } from './db.js';
+import { expectDocumentedErrors } from './docs.js';
 import { makeProfile } from './fixtures/profile.js';
 
 const example = readFileSync(
@@ -185,4 +186,35 @@ describe('Profile (e2e)', () => {
       'text/yaml': { schema: { type: 'string' } },
     });
   });
+
+  it('GET /docs-json descreve o corpo dos erros', async () => {
+    const { body } = await http().get('/docs-json').expect(200);
+    const schema = body.components.schemas.ApiError;
+    const { error } = schema.properties;
+
+    expect(schema.required).toEqual(['error']);
+    expect(error.required).toEqual(['code', 'message']);
+    expect(error.properties.code.enum).toEqual([
+      'VALIDATION_ERROR',
+      'YAML_PARSE_ERROR',
+      'NOT_FOUND',
+      'TRANSLATION_MISSING',
+      'INTERNAL',
+    ]);
+    expect(error.properties.issues.items.required).toEqual(['path', 'message']);
+  });
+
+  it.each([
+    ['get', '/profile', ['404', 'default']],
+    ['put', '/profile', ['400', 'default']],
+    ['post', '/profile/import', ['400', 'default']],
+    ['get', '/profile/export', ['404', 'default']],
+  ])(
+    'GET /docs-json documenta os erros de %s %s',
+    async (method, path, keys) => {
+      const { body } = await http().get('/docs-json').expect(200);
+
+      expectDocumentedErrors(body.paths[path][method].responses, keys);
+    },
+  );
 });
