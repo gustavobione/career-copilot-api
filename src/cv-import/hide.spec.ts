@@ -10,7 +10,15 @@ Experiência
 2022 - 2024 | Acme Fictícia
 Reduzi 30% do tempo em 1500 2000 3000 testes; R$ 1.200.000 e 10.000 usuários.`;
 
-const hide = (text: string) => hidePersonalData(text);
+/** Every sample also checks that the text shown is the one that would be sent. */
+const hide = (text: string) => {
+  const result = hidePersonalData(text);
+  expect(hideAgain(result.text, result.hidden)).toEqual({
+    text: result.text,
+    hidden: result.hidden,
+  });
+  return result;
+};
 /** A header line under a fictional name, so the name rule has its target. */
 const withHeader = (line: string) => `Ana Exemplo\n${line}`;
 
@@ -92,6 +100,34 @@ describe('hidePersonalData', () => {
     expect(hide(header).identity.name).toBe('Ana Exemplo');
   });
 
+  it.each([
+    'Ana Exemplo ana@example.com\nResumo\n- 1',
+    'Ana Exemplo linkedin.com/in/x\nAnalista de QA\nReferências: Ana Exemplo',
+    'Ana Exemplo E-mail: ana@example.com',
+    'Ana Exemplo (81) 90000-0000',
+    'Ana Exemplo Recife - PE | ana.exemplo@example.com',
+    'Ana Exemplo Recife - PE\ngithub.com/anaexemplo',
+    'Ana Exemplo Desenvolvedora Front-end',
+    'Full Stack Developer\nAna Exemplo',
+    'Dados Pessoais\nAna Exemplo',
+    'Sobre mim\nAna Exemplo',
+    'Desenvolvedora Front-end\nAna Exemplo',
+    'Contato\nDados de contato\nAna Exemplo',
+    'About Me\nAna Exemplo',
+    'Work Experience\nAna Exemplo',
+    'Qualidade de Software\nAna Exemplo\nana.exemplo@example.com',
+    'Quality Assurance\nAna Exemplo\ngithub.com/anaexemplo',
+  ])('acha o nome apesar do que está em volta: %j', (header) => {
+    const { text, identity } = hide(header);
+    expect(identity.name).toBe('Ana Exemplo');
+    expect(text).not.toMatch(/\bAna\b|Exemplo/);
+  });
+
+  it('separa a cidade do nome na mesma linha', () => {
+    const { identity } = hide('Ana Exemplo Recife - PE | ana.exemplo@x.com');
+    expect(identity.location).toBe('Recife - PE');
+  });
+
   it('não procura o nome depois da oitava linha', () => {
     const text = `${'- 1\n'.repeat(8)}Ana Exemplo`;
     expect(hide(text).identity.name).toBe('');
@@ -108,6 +144,14 @@ describe('hidePersonalData', () => {
     '90000-0000',
     '+351 912 345 678',
     '+1 (415) 555-2671',
+    '(81) 90000 - 0000',
+    '90000 - 0000',
+    '(81) 9 0000 - 0000',
+    '81 90000 - 0000',
+    '90000\u20110000',
+    '90000\u20100000',
+    '(81) 90000\u20110000',
+    '(81)  90000-0000',
   ])('trata %s como telefone', (phone) => {
     const { text, identity } = hide(`Telefone: ${phone}.`);
     expect(text).toBe('Telefone: [TELEFONE_1].');
@@ -124,6 +168,9 @@ describe('hidePersonalData', () => {
     'ISO 27001 e 9001',
     'R$ 1.250.000,00',
     'pedido 123456789012345',
+    '2022 \u2010 2024',
+    'turmas de 15 1500 - 2500 alunos',
+    'faixa de 90000 - 95000 acessos',
   ])('não confunde %s com dado pessoal', (line) => {
     expect(hide(line).hidden).toEqual([]);
   });
@@ -136,6 +183,8 @@ describe('hidePersonalData', () => {
     ['RG nº 00.000.000-X', 'RG nº [DOCUMENTO_1]'],
     ['CEP 50000-000', 'CEP [DOCUMENTO_1]'],
     ['CEP: 50.000-000', 'CEP: [DOCUMENTO_1]'],
+    ['CEP 50000000', 'CEP [DOCUMENTO_1]'],
+    ['CPF 000 000 000 00', 'CPF [DOCUMENTO_1]'],
   ])('documento em %s', (line, expected) => {
     expect(hide(line).text).toBe(expected);
   });
@@ -147,6 +196,8 @@ describe('hidePersonalData', () => {
     'Avenida Fictícia 10',
     'Travessa do Exemplo, s/n',
     'ALAMEDA DOS TESTES, 5',
+    'Av Fictícia, 10',
+    'Av.Fictícia, 10',
   ])('endereço %s vai até o separador', (address) => {
     const line = `${address} | disponível`;
     expect(hide(line).text).toBe('[ENDERECO_1] | disponível');
@@ -170,6 +221,14 @@ describe('hidePersonalData', () => {
       expect(identity.location).toBe(location);
     },
   );
+
+  it('tira o local do cabeçalho onde mais ele aparecer', () => {
+    const original = `Ana Exemplo\nRecife - PE\n${'- 1\n'.repeat(8)}Acme, Recife - PE; recife - pe; RECIFE - PE`;
+    const { text, hidden } = hide(original);
+
+    expect(text).toMatch(/Acme, \[LOCAL_1\]; \[LOCAL_2\]; \[LOCAL_3\]$/);
+    expect(restore(text, hidden)).toBe(original);
+  });
 
   it('só tira o local do cabeçalho', () => {
     const text = `${'- 1\n'.repeat(8)}Acme Fictícia, Recife - PE`;
@@ -213,6 +272,12 @@ describe('hidePersonalData', () => {
     expect(hide(text).text).toContain('Veja [LINK_1]');
   });
 
+  it('tira um documento conhecido também onde ele está sem o rótulo', () => {
+    expect(hide('RG 0.000.000\nnúmero 0.000.000').text).toBe(
+      'RG [DOCUMENTO_1]\nnúmero [DOCUMENTO_1]',
+    );
+  });
+
   it('não confunde com as marcas uma que já estava no texto', () => {
     const original = 'Modelo [EMAIL_1] ana@example.com';
     const { text, hidden } = hide(original);
@@ -230,10 +295,11 @@ describe('hidePersonalData', () => {
       `RG${' '.repeat(100_000)}`,
       'Aa '.repeat(100_000),
       `http://${'.'.repeat(100_000)}a`,
+      'site.com/ana '.repeat(20_000),
     ].join('\n');
     const start = performance.now();
 
-    hide(`${text}\n${text}`);
+    hidePersonalData(`${text}\n${text}`);
 
     expect(performance.now() - start).toBeLessThan(5_000);
   });
@@ -257,6 +323,17 @@ Recife - PE, [EMAIL_1]`;
     );
     expect(text).toContain('[LOCAL_1], [EMAIL_1]');
     expect(restore(text, hidden)).toBe(restore(edited, first.hidden));
+  });
+
+  it.each([
+    ['Recife - PE', 'recife - pe', '[LOCAL_2]'],
+    ['Rua Fictícia, 1', 'RUA FICTICIA, 1', '[ENDERECO_2]'],
+  ])('acha %s escrito como %s', (value, typed, placeholder) => {
+    const known = hidePersonalData(value).hidden;
+    const { text, hidden } = hideAgain(`em ${typed}.`, known);
+
+    expect(text).toBe(`em ${placeholder}.`);
+    expect(restore(text, hidden)).toBe(`em ${typed}.`);
   });
 
   it('não marca um pedaço de um valor conhecido dentro de outro maior', () => {

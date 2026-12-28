@@ -1,6 +1,7 @@
 import { type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
+import { hideAgain } from '../src/cv-import/hide.js';
 import { renderResumeHtml } from '../src/resume/resume-html.js';
 import { PdfService } from '../src/resume/pdf.service.js';
 import { expectDocumentedErrors } from './docs.js';
@@ -19,6 +20,8 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
     profile.identity.links = [
       { label: 'GitHub', url: 'https://github.com/anaexemplo' },
     ];
+    // The owner's city, written again in the body.
+    profile.projects[0].description = 'Agenda de estudos em Recife-PE.';
     const printer = new PdfService();
     pdf = await printer.render(renderResumeHtml(profile, 'qa-pt'));
     await printer.onModuleDestroy();
@@ -56,6 +59,11 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       email: 'ana@example.com',
       phone: '(81) 90000-0000',
       links: [{ label: 'GitHub', url: 'https://github.com/anaexemplo' }],
+    });
+    // What the owner confirms is what will be sent.
+    expect(hideAgain(res.body.text, res.body.hidden)).toEqual({
+      text: res.body.text,
+      hidden: res.body.hidden,
     });
     expect(res.body.hidden).toContainEqual({
       placeholder: '[EMAIL_1]',

@@ -1,4 +1,24 @@
 import { z } from 'zod';
+import {
+  ADDRESS,
+  BARE_DOMAIN,
+  CEP,
+  CONTACT_LABEL,
+  DOCUMENTS,
+  EMAIL,
+  HEADER_LINES,
+  HEADING_STARTS,
+  JOB_WORDS,
+  LINK,
+  LINK_LABELS,
+  LOCATION,
+  MIN_FOREIGN_DIGITS,
+  NAME_CONNECTORS,
+  NAME_WORD,
+  NOT_A_DOMAIN,
+  PHONE,
+  PLACEHOLDER,
+} from './hide-patterns.js';
 
 const HiddenKindSchema = z.enum([
   'NOME',
@@ -30,83 +50,6 @@ export type HiddenKind = z.infer<typeof HiddenKindSchema>;
 export type Hidden = z.infer<typeof HiddenSchema>;
 export type FoundIdentity = z.infer<typeof FoundIdentitySchema>;
 
-const PLACEHOLDER = /\[([A-Z]+)_(\d+)\]/g;
-
-// Every pattern runs over whole files, so none may backtrack without bound:
-// repetitions are bounded or split by a literal, and a lookbehind keeps a
-// match from starting in the middle of a run.
-
-/** A space that is not a line break. */
-const GAP = '[^\\S\\n]';
-
-const EMAIL =
-  /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
-
-// `http(s)://…`, `www.…` or `domain.tld/path`.
-const LINK =
-  /(?<![\p{L}\p{N}@._-])(?:https?:\/\/[^\s|·<>,;()]+|www\.[^\s|·<>,;()]+|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\/[^\s|·<>,;()]*)/giu;
-
-// Technology names that look like a domain before a slash.
-const NOT_A_DOMAIN =
-  /^(?:[\p{L}\p{N}-]+\.(?:js|ts)|(?:asp|vb|ado)\.net|socket\.io)$/iu;
-
-// A site with no path, only looked for in the header. Lower case, so that
-// "ASP.NET" stays.
-const BARE_DOMAIN =
-  /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9-]+\.)+(?:com|br|dev|me|net|org|site|online|xyz|tech|design|github\.io|vercel\.app|netlify\.app)(?![\p{L}\p{N}/-]|\.[\p{L}\p{N}])/gu;
-
-const DOCUMENTS = [
-  // CPF, formatted or after its label.
-  /(?<![\p{N}.])\d{3}\.\d{3}\.\d{3}-\d{2}(?!\p{N})/dgu,
-  /(?<![\p{L}\p{N}])CPF[^\d\n]{0,15}(\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?!\p{N})/dgiu,
-  // RG has no format of its own: only the label tells.
-  /(?<![\p{L}\p{N}])RG(?!\p{L})[^\d\n]{0,15}(\d[\d.-]{3,12}[\dX])(?![\p{L}\p{N}])/dgiu,
-];
-
-const CEP = /(?<![\p{N}.-])(?:\d{5}|\d{2}\.\d{3})-\d{3}(?![\p{N}-])/gu;
-
-const SEPARATOR = '[\\s.–-]';
-// A Brazilian number with its area code, or a mobile without it.
-const BRAZILIAN_PHONE =
-  `(?:\\+?55${GAP}?[.-]?${GAP}?)?` +
-  `(?:\\(0?[1-9]{2}\\)${GAP}?-?|0?[1-9]{2}(?:${GAP}|[.-])?` +
-  // Without parentheses, two years in a row are not a number.
-  `(?!(?:19|20)\\d\\d${SEPARATOR}{0,3}(?:19|20)\\d\\d))` +
-  `(?:9(?:${GAP}|[.-])?)?\\d{4}(?:${GAP}|[.–-])?\\d{4}` +
-  `|9\\d{4}-\\d{4}`;
-// Any other country, told apart by the `+`; the digits are counted later.
-const FOREIGN_PHONE = `\\+\\d{1,3}(?:(?:${GAP}|[.-])?\\(?\\d{1,5}\\)?){2,5}`;
-const PHONE = new RegExp(
-  `(?<![\\p{L}\\p{N}]|\\d[.,/-])(?:${BRAZILIAN_PHONE}|${FOREIGN_PHONE})(?![\\p{N}]|[.,]\\d)`,
-  'gu',
-);
-const MIN_FOREIGN_DIGITS = 10;
-
-// Capitalized, so that "na rua" in a sentence stays.
-const ADDRESS =
-  /(?<![\p{L}\p{N}])(?:Rua|RUA|R\.|Av\.|AV\.|Avenida|AVENIDA|Travessa|TRAVESSA|Alameda|ALAMEDA) [^\n|·•]+/gu;
-
-const UF =
-  'AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO';
-const CITY_WORD = "\\p{Lu}[\\p{L}'’]{0,30}";
-// `City, UF`, `City - UF` or `City/UF`.
-const LOCATION = new RegExp(
-  `(?<![\\p{L}\\p{N}])${CITY_WORD}(?:[ -](?:(?:da|de|do|das|dos) )?${CITY_WORD}){0,5}` +
-    `${GAP}?[,/–-]${GAP}?(?:${UF})(?![\\p{L}\\p{N}])`,
-  'gu',
-);
-
-const HEADER_LINES = 8;
-const NAME_WORD = /^\p{L}[\p{L}\p{M}'’.-]*$/u;
-const NOT_A_NAME = /^(?:curr[ií]culo|curriculum|resume|r[ée]sum[ée]|cv)\b/iu;
-const NAME_CONNECTORS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
-
-const LINK_LABELS = [
-  ['linkedin.com', 'LinkedIn'],
-  ['github.com', 'GitHub'],
-  ['behance.net', 'Behance'],
-] as const;
-
 type Span = { start: number; end: number; kind: HiddenKind };
 
 /** The parts of a text already spoken for, so that no two values overlap. */
@@ -122,8 +65,7 @@ class Spans {
   }
 
   isFree(start: number, end: number): boolean {
-    const next = this.taken.indexOf(1, start);
-    return next === -1 || next >= end;
+    return this.freeUntil(start, end) === end;
   }
 
   add(kind: HiddenKind, start: number, end: number): void {
@@ -147,8 +89,10 @@ class Spans {
 
   /** The first taken position at or after `start`, or `end`. */
   freeUntil(start: number, end: number): number {
-    const next = this.taken.indexOf(1, start);
-    return next === -1 || next > end ? end : next;
+    // A view of the range: searching on to the end of the text for every value
+    // would be quadratic.
+    const next = this.taken.subarray(start, end).indexOf(1);
+    return next === -1 ? end : start + next;
   }
 
   value({ start, end }: Span): string {
@@ -173,7 +117,7 @@ export function hidePersonalData(text: string): {
   addValues(spans, valuesOf(spans, 'LINK'));
   addNumbers(spans);
   // Before the address, which would otherwise swallow the city.
-  spans.addMatches('LOCAL', LOCATION, headerEnd);
+  addLocations(spans, headerEnd);
   addAddresses(spans);
 
   const name = findName(spans, headerEnd);
@@ -185,8 +129,11 @@ export function hidePersonalData(text: string): {
     return span ? spans.value(span) : '';
   };
   const links = [...new Set(valuesOf(spans, 'LINK').map(({ value }) => value))];
+  const firstPass = replace(spans, []);
   return {
-    ...replace(spans, []),
+    // A second pass hides what was found once wherever else it is written, so
+    // the text shown is the text `hideAgain` will send.
+    ...hideAgain(firstPass.text, firstPass.hidden),
     identity: {
       name,
       location: first('LOCAL'),
@@ -283,7 +230,10 @@ function valuesOf(
     .map((span) => ({ value: spans.value(span), kind }));
 }
 
-/** Every other occurrence of these values, longest first. */
+/**
+ * Every other occurrence of these values, longest first. Places are found
+ * however they are cased and accented.
+ */
 function addValues(
   spans: Spans,
   values: { value: string; kind: HiddenKind }[],
@@ -291,21 +241,76 @@ function addValues(
   const wordCharacter = /[\p{L}\p{N}]/u;
   const cuts = (a = '', b = '') =>
     wordCharacter.test(a) && wordCharacter.test(b);
-  const { text } = spans;
-  for (const { value, kind } of values.toSorted(
-    (a, b) => b.value.length - a.value.length,
+  const exact = { text: spans.text, starts: undefined };
+  let folded: ReturnType<typeof fold> | undefined;
+  // One search for each thing to find, however often it was found.
+  const searches = new Map(
+    values.map(({ value, kind }) => {
+      const loose = kind === 'LOCAL' || kind === 'ENDERECO';
+      const needle = loose ? fold(value).text : value;
+      return [`${loose} ${needle}`, { needle, kind, loose }];
+    }),
+  );
+  for (const { needle, kind, loose } of [...searches.values()].sort(
+    (a, b) => b.needle.length - a.needle.length,
   )) {
-    if (!value) continue;
-    let start = text.indexOf(value);
+    if (!needle) continue;
+    const { text, starts } = loose ? (folded ??= fold(spans.text)) : exact;
+    let start = text.indexOf(needle);
     while (start !== -1) {
-      const end = start + value.length;
+      const end = start + needle.length;
       // Not a piece of a longer word or number.
-      if (!cuts(text[start - 1], value[0]) && !cuts(value.at(-1), text[end])) {
-        spans.add(kind, start, end);
+      if (
+        !cuts(text[start - 1], needle[0]) &&
+        !cuts(needle.at(-1), text[end])
+      ) {
+        spans.add(
+          kind,
+          starts ? starts[start] : start,
+          starts ? (starts[end] ?? spans.text.length) : end,
+        );
       }
-      start = text.indexOf(value, start + 1);
+      start = text.indexOf(needle, start + 1);
     }
   }
+}
+
+/**
+ * Cities in the header. A name written just before one, on the same line, is
+ * told apart when the e-mail or a link spells it too.
+ */
+function addLocations(spans: Spans, headerEnd: number): void {
+  const handle = handleOf(spans);
+  for (const match of spans.text.matchAll(LOCATION)) {
+    if (match.index >= headerEnd) break;
+    const words = [...match[0].matchAll(/[\p{L}'’]+/gu)];
+    let skip = 0;
+    if (words.length > 2 && isSpeltIn(handle, words[0][0])) {
+      // The last word before the state is always part of the city.
+      for (let i = 1; i < words.length - 2; i += 1) {
+        if (isSpeltIn(handle, words[i][0])) skip = words[i + 1].index;
+      }
+    }
+    spans.add('LOCAL', match.index + skip, match.index + match[0].length);
+  }
+}
+
+/** The user of each e-mail and the path of each link: they often spell a name. */
+function handleOf(spans: Spans): string {
+  const users = valuesOf(spans, 'EMAIL').map(
+    ({ value }) => value.split('@')[0],
+  );
+  const paths = valuesOf(spans, 'LINK').map(({ value }) =>
+    value.replace(/^https?:\/\//i, '').replace(/^[^/]*/, ''),
+  );
+  return fold([...new Set([...users, ...paths])].join(' ')).text;
+}
+
+function isSpeltIn(handle: string, word: string): boolean {
+  const plain = fold(word).text;
+  return (
+    plain.length >= 3 && !NAME_CONNECTORS.has(plain) && handle.includes(plain)
+  );
 }
 
 /** The end of the eighth line that has something in it. */
@@ -319,25 +324,45 @@ function endOfHeader(text: string): number {
   return text.length;
 }
 
-/** The first header line that starts with 2 to 6 words of letters only. */
+/**
+ * The header line that starts with 2 to 6 words of letters only and is spelt in
+ * the e-mail or a link; failing that, the first that is not a heading.
+ */
 function findName(spans: Spans, headerEnd: number): string {
+  const candidates: string[] = [];
   for (const match of spans.text.slice(0, headerEnd).matchAll(/[^\n]+/g)) {
-    const line = match[0].trim();
-    // A headline may follow the name on its line.
-    const candidate = line.split(/[|·•,(]| [–—-] /)[0].trim();
-    const words = candidate.split(/\s+/);
-    const start = match.index + match[0].indexOf(candidate);
+    const start = match.index + match[0].length - match[0].trimStart().length;
+    // Up to the contacts or city already found on the line.
+    const free = spans.text.slice(
+      start,
+      spans.freeUntil(start, match.index + match[0].length),
+    );
+    // A headline may follow the name.
+    const candidate = free
+      .split(/[|·•,(]| [–—-] /)[0]
+      .trim()
+      .replace(CONTACT_LABEL, '');
+    const words = beforeHeadline(candidate.split(/\s+/));
     if (
       words.length >= 2 &&
       words.length <= 6 &&
       words.every((word) => NAME_WORD.test(word)) &&
-      !NOT_A_NAME.test(candidate) &&
-      spans.isFree(start, start + candidate.length)
+      !HEADING_STARTS.has(fold(words[0]).text)
     ) {
-      return candidate;
+      candidates.push(words.join(' '));
     }
   }
-  return '';
+  const handle = handleOf(spans);
+  const spelt = candidates.find((candidate) =>
+    candidate.split(/[\s-]+/).some((word) => isSpeltIn(handle, word)),
+  );
+  return spelt ?? candidates[0] ?? '';
+}
+
+/** The words ahead of the first one that belongs to a job title. */
+function beforeHeadline(words: string[]): string[] {
+  const job = words.findIndex((word) => JOB_WORDS.has(fold(word).text));
+  return job === -1 ? words : words.slice(0, job);
 }
 
 /**
