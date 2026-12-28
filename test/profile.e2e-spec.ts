@@ -135,21 +135,26 @@ describe('Profile (e2e)', () => {
     },
   );
 
-  it('POST /profile/import como formulário é recusado e mantém o anterior', async () => {
-    await http().put('/profile').send(makeProfile()).expect(200);
+  // What any web page can send without a CORS preflight. Its `Origin` is
+  // enough to refuse it; without one, the form is still not read.
+  it.each([
+    ['https://evil.example', 403],
+    [undefined, 400],
+  ])(
+    'POST /profile/import como formulário, Origin %s → %i e mantém o anterior',
+    async (origin, status) => {
+      await http().put('/profile').send(makeProfile()).expect(200);
+      const post = http().post('/profile/import').type('form');
 
-    // What any web page can send without a CORS preflight.
-    const res = await http()
-      .post('/profile/import')
-      .set('Origin', 'https://evil.example')
-      .type('form')
-      .send({ yaml: example })
-      .expect(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      const res = await (origin ? post.set('Origin', origin) : post)
+        .send({ yaml: example })
+        .expect(status);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
 
-    const saved = await http().get('/profile').expect(200);
-    expect(saved.body).toEqual(makeProfile());
-  });
+      const saved = await http().get('/profile').expect(200);
+      expect(saved.body).toEqual(makeProfile());
+    },
+  );
 
   it('import de uns 500 KB em JSON → 201', async () => {
     const padding = `# ${'x'.repeat(500_000)}\n`;

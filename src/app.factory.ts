@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 import { ApiError, ApiErrorFilter } from './common/api-error.js';
 import { localHostOnly } from './common/local-host.js';
+import { localOriginOnly, webOrigins } from './common/local-origin.js';
 import { setupOpenApi } from './openapi.js';
 
 export async function createApp(): Promise<INestApplication> {
@@ -12,10 +13,9 @@ export async function createApp(): Promise<INestApplication> {
     bodyParser: false,
   });
   app.use(localHostOnly);
-  // The web app answers on both addresses.
-  app.enableCors({
-    origin: ['http://localhost:3000', 'http://127.0.0.1:3000'],
-  });
+  const origins = webOrigins();
+  app.use(localOriginOnly(origins));
+  app.enableCors({ origin: origins });
   // JSON and PDF only: a form POST from any web page needs no CORS preflight.
   app.useBodyParser('json', { limit: '2mb' });
   app.useBodyParser('raw', { type: 'application/pdf', limit: '5mb' });

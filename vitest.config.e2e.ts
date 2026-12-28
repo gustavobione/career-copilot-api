@@ -15,6 +15,6 @@ export default defineConfig({
     fileParallelism: false,
     globalSetup: ['./test/global-setup.ts'],
     // e2e tests must never touch the dev database.
-    env: { DATABASE_URL: testDatabaseUrl },
+    env: { DATABASE_URL: testDatabaseUrl, WEB_PORT: '3000' },
   },
 });

@@ -189,6 +189,68 @@ describe('Profile draft (e2e)', () => {
     expect(profile.body).toEqual(makeProfile());
   });
 
+  /** A saved profile and a draft ready to replace it. */
+  const readyToPublish = async () => {
+    await saveProfile();
+    await http().put('/profile-draft').send(makeDraft()).expect(200);
+  };
+
+  // What any web page can send without a CORS preflight.
+  it.each([
+    ['formulário', 'http://evil.example'],
+    ['formulário', 'null'],
+    ['sem corpo', 'http://evil.example'],
+    ['sem corpo', 'null'],
+  ])('publicar %s com Origin %s → 403 e nada muda', async (body, origin) => {
+    await readyToPublish();
+    const post = publish().set('Origin', origin);
+
+    const res = await (
+      body === 'formulário' ? post.type('form').send('a=1') : post
+    ).expect(403);
+
+    expect(res.body).toEqual({
+      error: { code: 'VALIDATION_ERROR', message: 'Origem não permitida.' },
+    });
+    const profile = await http().get('/profile').expect(200);
+    expect(profile.body).toEqual(makeProfile());
+    const draft = await http().get('/profile-draft').expect(200);
+    expect(draft.body.draft).toEqual(makeDraft());
+  });
+
+  // The other tests here send no Origin, like the web app's server.
+  it.each(['http://localhost:3000', 'http://127.0.0.1:3000'])(
+    'publicar com a origem da web %s → 200',
+    async (origin) => {
+      await readyToPublish();
+
+      await publish().set('Origin', origin).expect(200);
+    },
+  );
+
+  it.each(['localhost:3001', '127.0.0.1:3001'])(
+    'publicar da própria API em %s, como faz o /docs → 200',
+    async (host) => {
+      await readyToPublish();
+
+      await publish()
+        .set('Host', host)
+        .set('Origin', `http://${host}`)
+        .expect(200);
+    },
+  );
+
+  it('DELETE de outra origem → 403 e o rascunho fica', async () => {
+    await start('EMPTY').expect(201);
+
+    await http()
+      .delete('/profile-draft')
+      .set('Origin', 'http://evil.example')
+      .expect(403);
+
+    await http().get('/profile-draft').expect(200);
+  });
+
   it('rascunho salvo fora do schema → 500 sem logar valores, e dá para recomeçar', async () => {
     const data = { profile: { identity: { name: 'Ana Exemplo' } } };
     await prisma.profileDraft.create({ data: { id: 1, data } });
