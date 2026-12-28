@@ -332,6 +332,58 @@ describe('renderResumeHtml', () => {
     );
   });
 
+  const whole = (word: string) => `<span class="nowrap">${word}</span>`;
+
+  it('palavras com hífen não quebram de linha em nenhum texto do CV', () => {
+    const profile = makeProfile();
+    profile.identity.name = 'Ana-Maria';
+    profile.experiences[0].role = 'Dev full-stack';
+    profile.experiences[0].bullets[0].text = 'Fiz testes end-to-end.';
+    profile.projects[0].description = 'App open-source.';
+    profile.skills[0].name = 'Cross-browser';
+    const variant = variantOf(profile, 'qa-pt');
+    variant.headline = 'QA front-end';
+    variant.summary = 'Base em front-end.';
+    variant.skillNames = ['Cross-browser'];
+
+    const html = renderResumeHtml(profile, 'qa-pt');
+
+    expect(html).toContain(`<h1>${whole('Ana-Maria')}</h1>`);
+    expect(html).toContain(`Dev ${whole('full-stack')} · `);
+    expect(html).toContain(`testes ${whole('end-to-end.')}</li>`);
+    expect(html).toContain(`App ${whole('open-source.')}</p>`);
+    expect(html).toContain(`<li>${whole('Cross-browser')}</li>`);
+    expect(html).toContain(`QA ${whole('front-end')}</p>`);
+    expect(html).toContain(`Base em ${whole('front-end.')}</p>`);
+    expect(html).toMatch(/\.nowrap\s*{\s*white-space: nowrap;\s*}/);
+  });
+
+  it('o título do documento e os links ficam sem marcação', () => {
+    const profile = makeProfile();
+    profile.identity.links = [
+      { label: 'Site', url: 'https://ana-exemplo.example.com/meu-site' },
+    ];
+    variantOf(profile, 'qa-pt').headline = 'QA front-end';
+
+    const html = renderResumeHtml(profile, 'qa-pt');
+
+    expect(html).toContain('<title>Ana Exemplo – QA front-end</title>');
+    expect(html).toContain(
+      '<a href="https://ana-exemplo.example.com/meu-site">ana-exemplo.example.com/meu-site</a>',
+    );
+  });
+
+  it('escapa o texto dentro e fora das palavras com hífen', () => {
+    const profile = makeProfile();
+    variantOf(profile, 'qa-pt').summary = '<b>-x & "y-z"';
+
+    const html = renderResumeHtml(profile, 'qa-pt');
+
+    expect(html).toContain(
+      `<p>${whole('&lt;b&gt;-x')} &amp; ${whole('&quot;y-z&quot;')}</p>`,
+    );
+  });
+
   it('variante en com bullet sem tradução → TRANSLATION_MISSING listando o id', () => {
     const profile = makeEnglishProfile();
     delete profile.experiences[0].bullets[0].translations;

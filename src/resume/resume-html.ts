@@ -86,7 +86,7 @@ function renderDocument(
   const { lang } = variant;
   const titles = headings(lang);
   const header = [
-    `<h1>${escapeHtml(identity.name)}</h1>`,
+    `<h1>${textHtml(identity.name)}</h1>`,
     paragraph(variant.headline, 'headline'),
     `<p class="contact">${renderContact(identity)}</p>`,
   ];
@@ -120,7 +120,7 @@ ${sections.filter(Boolean).join('\n')}
 function renderContact(identity: Profile['identity']): string {
   const { location, email, phone = '', links } = identity;
   return [
-    ...[location, email, phone].map(escapeHtml),
+    ...[location, email, phone].map(textHtml),
     ...links.map(({ url }) => renderLink(url)),
   ]
     .filter(Boolean)
@@ -231,20 +231,20 @@ function section(title: string, body: string): string {
 }
 
 function entry(title: string, ...blocks: string[]): string {
-  const content = [`<h3>${escapeHtml(title)}</h3>`, ...blocks];
+  const content = [`<h3>${textHtml(title)}</h3>`, ...blocks];
   return `<article>\n${content.filter(Boolean).join('\n')}\n</article>`;
 }
 
 function paragraph(text: string, className?: string): string {
   if (!text) return '';
   const attribute = className ? ` class="${className}"` : '';
-  return `<p${attribute}>${escapeHtml(text)}</p>`;
+  return `<p${attribute}>${textHtml(text)}</p>`;
 }
 
 function list(items: string[], className?: string): string {
   if (items.length === 0) return '';
   const attribute = className ? ` class="${className}"` : '';
-  const lines = items.map((item) => `<li>${escapeHtml(item)}</li>`);
+  const lines = items.map((item) => `<li>${textHtml(item)}</li>`);
   return `<ul${attribute}>\n${lines.join('\n')}\n</ul>`;
 }
 
@@ -252,6 +252,28 @@ function list(items: string[], className?: string): string {
 function renderLink(url: string): string {
   const text = url.replace(/^https?:\/*/i, '').replace(/\/+$/, '');
   return `<a href="${escapeHtml(url)}">${escapeHtml(text)}</a>`;
+}
+
+// A word with a hyphen inside: not a bare "-", nor a leading or trailing one.
+const HYPHENATED = /([^\s/]+-[^\s/]+)/;
+
+/**
+ * Escaped element content in which hyphenated words never break across lines:
+ * text extractors (and ATS) would read a broken "front-end" as "frontend". The
+ * character stays a plain hyphen, so keyword searches still match.
+ */
+function textHtml(text: string): string {
+  return (
+    text
+      // The capture group puts the hyphenated words at the odd positions.
+      .split(HYPHENATED)
+      .map((part, i) =>
+        i % 2
+          ? `<span class="nowrap">${escapeHtml(part)}</span>`
+          : escapeHtml(part),
+      )
+      .join('')
+  );
 }
 
 const ENTITIES: Record<string, string> = {
@@ -283,6 +305,7 @@ a { color: inherit; text-decoration: none; }
 .skills li:not(:last-child)::after { content: ","; }
 h1, h2, h3, .meta:not(:last-child) { break-after: avoid; }
 li { break-inside: avoid; }
+.nowrap { white-space: nowrap; }
 @media screen {
   body { max-width: 180mm; margin: 0 auto; padding: 15mm; }
 }
