@@ -1,5 +1,7 @@
+import { makeProfile } from '../../test/fixtures/profile.js';
 import type { LlmService } from '../llm/llm.service.js';
 import {
+  draftFromProfile,
   emptyDraft,
   type ProfileDraft,
 } from '../profile-draft/profile-draft.schema.js';
@@ -65,7 +67,7 @@ describe('CvImportService.import', () => {
       service.import({ ...cv, fileName: 'Dev.pdf' }, live()),
     ]);
 
-    const one = ['read', 'claude', 'read', 'save'];
+    const one = ['read', 'claude', 'read', 'read', 'save'];
     expect(steps).toEqual([...one, ...one]);
   });
 
@@ -94,5 +96,94 @@ describe('CvImportService.import', () => {
     expect(steps).toEqual([]);
     await service.import(cv, live());
     expect(steps).toContain('save');
+  });
+});
+
+describe('CvImportService.import, com o rascunho mexido durante os pares', () => {
+  const english: CvImport = { ...cv, lang: 'en', text: 'Portuguese, native.' };
+  const read = {
+    ...answer,
+    languages: [{ name: 'Portuguese', level: 'Native' }],
+  };
+
+  /** `during` changes the stored draft while the first pair call runs. */
+  function setUpPairs(
+    during: (draft: ProfileDraft) => ProfileDraft | undefined,
+  ) {
+    let stored: ProfileDraft | undefined = draftFromProfile(makeProfile());
+    const inputs: string[] = [];
+    const drafts = {
+      read: async () => structuredClone(stored ?? emptyDraft()),
+      save: async (next: ProfileDraft) => {
+        stored = next;
+        return { draft: next, issues: [] };
+      },
+    };
+    const llm = {
+      run: async (_: unknown, input: string) => {
+        if (input.startsWith('<curriculo>')) return read;
+        inputs.push(input);
+        if (inputs.length === 1) stored = during(structuredClone(stored!));
+        const id = /"id":"(pt\d+)","kind":"language","text":"Português"/.exec(
+          input,
+        )![1];
+        return { pairs: [{ source: 'en1', target: id }] };
+      },
+    };
+    const service = new CvImportService(
+      llm as unknown as LlmService,
+      drafts as unknown as ProfileDraftService,
+    );
+    return { service, inputs };
+  }
+
+  const paired = expect.objectContaining({
+    name: 'Português',
+    translations: { en: { name: 'Portuguese', level: 'Native' } },
+  });
+
+  it('guarda a edição que não muda as listas, com um só pedido de pares', async () => {
+    const { service, inputs } = setUpPairs((draft) => {
+      draft.profile.identity.name = 'Bia Modelo';
+      return draft;
+    });
+
+    const { draft } = await service.import(english, live());
+
+    expect(inputs).toHaveLength(1);
+    expect(draft.profile.identity.name).toBe('Bia Modelo');
+    expect(draft.profile.languages).toEqual([paired]);
+  });
+
+  it('pede os pares de novo quando a edição muda as listas', async () => {
+    const { service, inputs } = setUpPairs((draft) => {
+      draft.profile.languages.unshift({
+        name: 'Espanhol',
+        level: 'Básico',
+        translations: { en: { name: '', level: '' } },
+      });
+      return draft;
+    });
+
+    const { draft } = await service.import(english, live());
+
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]).toContain('Espanhol');
+    expect(draft.profile.languages).toEqual([
+      expect.objectContaining({ name: 'Espanhol' }),
+      paired,
+    ]);
+  });
+
+  it('não traz de volta o que foi descartado durante o pedido', async () => {
+    const { service, inputs } = setUpPairs(() => undefined);
+
+    const { draft } = await service.import(english, live());
+
+    expect(inputs).toHaveLength(1);
+    expect(draft.profile.experiences).toEqual([]);
+    expect(draft.profile.languages).toEqual([
+      expect.objectContaining({ name: '' }),
+    ]);
   });
 });

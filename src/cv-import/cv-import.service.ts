@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { throwIfCanceled } from '../common/client-signal.js';
@@ -90,21 +91,38 @@ export class CvImportService {
       identity: cv.identity,
       read: restore(cleanStrings(answer), hidden),
     };
-    // Read again: the owner may have edited it while Claude was reading.
-    const draft = await this.drafts.read();
-    const pairs = await this.pair(draft, read, hidden, signal);
-    throwIfCanceled(signal);
-    return this.drafts.save(mergeCv(draft, read, pairs));
+    return this.pairAndSave(read, hidden, signal);
+  }
+
+  /**
+   * Merges into the draft as it is now: the owner may edit, discard or publish
+   * it while Claude answers. The pairs name items by position, so they only
+   * hold while the lists sent are the same; otherwise it asks again.
+   */
+  private async pairAndSave(
+    read: ReadCv,
+    hidden: Hidden[],
+    signal: AbortSignal,
+  ): Promise<ProfileDraftView> {
+    let draft = await this.drafts.read();
+    for (;;) {
+      const sent = pairItems(draft, read);
+      const pairs = await this.pair(sent, draft, hidden, signal);
+      draft = await this.drafts.read();
+      if (isDeepStrictEqual(pairItems(draft, read), sent)) {
+        throwIfCanceled(signal);
+        return this.drafts.save(mergeCv(draft, read, pairs));
+      }
+    }
   }
 
   /** Asks Claude which of the new texts translate ones the draft has. */
   private async pair(
+    { source, target }: ReturnType<typeof pairItems>,
     draft: ProfileDraft,
-    cv: ReadCv,
     hidden: Hidden[],
     signal: AbortSignal,
   ): Promise<Pairs> {
-    const { source, target } = pairItems(draft, cv);
     // There are targets only of the kinds the sources have.
     if (target.length === 0) return { pairs: [] };
     let known = withIdentities(hidden, draft.profile.identity);
