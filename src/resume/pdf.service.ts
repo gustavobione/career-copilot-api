@@ -56,7 +56,12 @@ export class PdfService implements OnModuleDestroy {
 
   private async launch(): Promise<Browser> {
     try {
-      return await chromium.launch();
+      // Playwright's SIGTERM and SIGHUP handlers close the browser but leave the
+      // process running. Without them, Node ends on the first signal.
+      return await chromium.launch({
+        handleSIGTERM: false,
+        handleSIGHUP: false,
+      });
     } catch (error) {
       if (!String(error).includes("Executable doesn't exist")) throw error;
       this.logger.error(error);
