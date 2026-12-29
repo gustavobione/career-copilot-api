@@ -13,10 +13,10 @@ import {
   type Bullet,
   checkText,
   dropMissingPortuguese,
+  ENGLISH_NAME,
   isTranslation,
   type Match,
   type Merge,
-  NO_PORTUGUESE,
   same,
   type Skill,
   write,
@@ -76,7 +76,7 @@ export function mergeSkill(merge: Merge, match: SkillMatch): void {
     merge.draft.profile.skills.push(skill);
     merge.newSkills.add(skill);
     checkText(merge, read.name, noteItem(skill), 'name');
-    if (language) addNote(merge, noteItem(skill), 'name', NO_PORTUGUESE);
+    if (language) addNote(merge, noteItem(skill), 'name', ENGLISH_NAME);
   } else if (language && !hasName(skill, read.name)) {
     write(merge, skill, 'name', read.name, noteItem(skill));
   } else if (!language) {

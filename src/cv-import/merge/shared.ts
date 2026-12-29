@@ -104,6 +104,10 @@ export function newId(
 export const NOT_FOUND = 'Não achei este texto no PDF. Confira.';
 export const CHECK_DATE = 'Confira esta data com o PDF.';
 export const NO_PORTUGUESE = 'Falta o texto em português.';
+// A skill only an English CV has is named already: what is left is to check it.
+export const ENGLISH_NAME =
+  'Este nome veio de um CV em inglês. Confira se é o mesmo em português.';
+const ASKS_FOR_PORTUGUESE = new Set([NO_PORTUGUESE, ENGLISH_NAME]);
 export const otherRole = (role: string) => `Outro CV traz o cargo "${role}".`;
 const otherDate = (date: string) => `Outro CV traz a data ${date}.`;
 const STILL_ONGOING = 'Outro CV diz que ainda está em andamento.';
@@ -157,7 +161,8 @@ export function dropMissingPortuguese(
   field: string,
 ): void {
   draft.notes = draft.notes.filter(
-    (note) => !(isAbout(note, at, field) && note.message === NO_PORTUGUESE),
+    (note) =>
+      !(isAbout(note, at, field) && ASKS_FOR_PORTUGUESE.has(note.message)),
   );
 }
 

@@ -132,6 +132,8 @@ const messages = (draft: ProfileDraft) =>
 const NOT_FOUND = 'Não achei este texto no PDF. Confira.';
 const CHECK_DATE = 'Confira esta data com o PDF.';
 const NO_PORTUGUESE = 'Falta o texto em português.';
+const ENGLISH_NAME =
+  'Este nome veio de um CV em inglês. Confira se é o mesmo em português.';
 
 const full = () =>
   cv(
@@ -978,17 +980,19 @@ describe('mergeCv', () => {
         level: '',
         translations: { en: { name: 'English', level: 'Advanced' } },
       });
-      expect(messages(draft)).toEqual(
+      expect(messages(draft).filter((m) => !m.startsWith('skills '))).toEqual(
         [
           'bullets nimbus-ficticia-1 text',
           'experiences orbita-exemplo role',
           'experiences orbita-exemplo context',
           'projects diary description',
-          'skills Manual testing name',
           'education faculdade-modelo course',
           'languages English name',
           'languages English level',
         ].map((where) => `${where}: ${NO_PORTUGUESE}`),
+      );
+      expect(messages(draft)).toContain(
+        `skills Manual testing name: ${ENGLISH_NAME}`,
       );
     });
 
@@ -1002,10 +1006,11 @@ describe('mergeCv', () => {
     });
 
     it('stops asking once a Portuguese CV has the same skill', () => {
-      const draft = merge(
-        en({ skills: [skill('Docker')] }),
-        cv({ skills: [skill('Docker')] }),
-      );
+      const english = en({ skills: [skill('Docker')] });
+      expect(messages(merge(english))).toEqual([
+        `skills Docker name: ${ENGLISH_NAME}`,
+      ]);
+      const draft = merge(english, cv({ skills: [skill('Docker')] }));
       expect(draft.profile.skills).toHaveLength(1);
       expect(draft.notes).toEqual([]);
     });

@@ -21,7 +21,7 @@ export type LanguageMatch = Match & {
 };
 
 /** Notes need something to point at, and a language has no id. */
-const languageKey = (
+export const languageKey = (
   { name, translations }: SpokenLanguage,
   language: TranslationLanguage,
 ) => name || translations[language].name;
