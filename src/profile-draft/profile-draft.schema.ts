@@ -154,6 +154,8 @@ export const ProfileDraftSchema = z.strictObject({
 export const ProfileDraftViewSchema = z.object({
   draft: ProfileDraftSchema,
   issues: z.array(ApiErrorIssueSchema),
+  /** Another on every write: who saves or publishes says which one they saw. */
+  version: z.string(),
 });
 
 export type ProfileDraftView = z.infer<typeof ProfileDraftViewSchema>;

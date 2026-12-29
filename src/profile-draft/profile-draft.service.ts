@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ApiError } from '../common/api-error.js';
 import { writePersonalData } from '../common/write-personal-data.js';
@@ -18,6 +19,8 @@ import {
 /** There is one draft: a single row, and the last write wins. */
 const DRAFT_ID = 1;
 
+type StoredDraft = { draft: ProfileDraft; version: string };
+
 @Injectable()
 export class ProfileDraftService {
   private readonly logger = new Logger(ProfileDraftService.name);
@@ -28,14 +31,12 @@ export class ProfileDraftService {
   ) {}
 
   async get(): Promise<ProfileDraftView> {
-    return view(await this.load());
+    return view(await this.stored());
   }
 
   /** The draft; 404 when none was started. */
   async load(): Promise<ProfileDraft> {
-    const draft = await this.find();
-    if (!draft) throw noDraft();
-    return draft;
+    return (await this.stored()).draft;
   }
 
   /**
@@ -47,14 +48,15 @@ export class ProfileDraftService {
       from === 'EMPTY'
         ? emptyDraft()
         : draftFromProfile(await this.profiles.get());
+    const version = randomUUID();
     await this.write(() =>
       this.prisma.profileDraft.upsert({
         where: { id: DRAFT_ID },
-        create: { id: DRAFT_ID, data },
-        update: { data },
+        create: { id: DRAFT_ID, data, version },
+        update: { data, version },
       }),
     );
-    return view(data);
+    return view({ draft: data, version });
   }
 
   /**
@@ -64,14 +66,15 @@ export class ProfileDraftService {
   async save(input: unknown): Promise<ProfileDraftView> {
     const data = validateWith(ProfileDraftSchema, input, 'Rascunho inválido.');
     // An update alone, so that nothing happens between looking and writing.
+    const version = randomUUID();
     const { count } = await this.write(() =>
       this.prisma.profileDraft.updateMany({
         where: { id: DRAFT_ID },
-        data: { data },
+        data: { data, version },
       }),
     );
     if (count === 0) throw noDraft();
-    return view(data);
+    return view({ draft: data, version });
   }
 
   async discard(): Promise<void> {
@@ -100,7 +103,13 @@ export class ProfileDraftService {
     );
   }
 
-  private async find(): Promise<ProfileDraft | undefined> {
+  private async stored(): Promise<StoredDraft> {
+    const stored = await this.find();
+    if (!stored) throw noDraft();
+    return stored;
+  }
+
+  private async find(): Promise<StoredDraft | undefined> {
     const row = await this.prisma.profileDraft.findUnique({
       where: { id: DRAFT_ID },
     });
@@ -108,7 +117,7 @@ export class ProfileDraftService {
     // As in `ProfileService.get`: parsing restores the key order, and bad
     // stored data is a 500.
     const result = ProfileDraftSchema.safeParse(row.data);
-    if (result.success) return result.data;
+    if (result.success) return { draft: result.data, version: row.version };
     // Paths only: the values are personal data.
     const paths = result.error.issues.map(({ path }) => path.join('.'));
     this.logger.error(`Rascunho salvo fora do schema em: ${paths.join(', ')}`);
@@ -128,6 +137,6 @@ function noDraft(): ApiError {
   return new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
 }
 
-function view(draft: ProfileDraft): ProfileDraftView {
-  return { draft, issues: draftIssues(draft.profile) };
+function view({ draft, version }: StoredDraft): ProfileDraftView {
+  return { draft, issues: draftIssues(draft.profile), version };
 }

@@ -72,6 +72,7 @@ describe('Profile draft (e2e)', () => {
     expect(res.body).toEqual({
       draft: draftFromProfile(makeProfile()),
       issues: [],
+      version: expect.any(String),
     });
     expect(await prisma.profileDraft.count()).toBe(1);
   });
@@ -89,6 +90,19 @@ describe('Profile draft (e2e)', () => {
   it('POST com origem desconhecida → 400', async () => {
     const res = await start('YAML').expect(400);
     expect(res.body.error.issues[0].path).toBe('from');
+  });
+
+  it('cada escrita dá uma versão nova, também a um rascunho recriado', async () => {
+    const versions = [(await start('EMPTY').expect(201)).body.version];
+    versions.push((await put(makeDraft()).expect(200)).body.version);
+    versions.push((await put(makeDraft()).expect(200)).body.version);
+    await http().delete('/profile-draft').expect(204);
+    versions.push((await start('EMPTY').expect(201)).body.version);
+    versions.push((await start('EMPTY').expect(201)).body.version);
+
+    expect(new Set(versions).size).toBe(5);
+    const kept = await http().get('/profile-draft').expect(200);
+    expect(kept.body.version).toBe(versions.at(-1));
   });
 
   it('PUT grava o rascunho e GET o devolve como estava, na ordem do schema', async () => {
@@ -391,7 +405,7 @@ describe('Profile draft (e2e)', () => {
       Object.keys(experience.translations.properties.en.properties),
     ).toEqual(['role', 'context']);
     expect(experience.translations.required).toEqual(['en']);
-    expect(ProfileDraftView.required).toEqual(['draft', 'issues']);
+    expect(ProfileDraftView.required).toEqual(['draft', 'issues', 'version']);
 
     const json = (content: { content: Record<string, { schema: unknown }> }) =>
       content.content['application/json'].schema;

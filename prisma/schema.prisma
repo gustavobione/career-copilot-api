@@ -22,6 +22,7 @@ model Profile {
 model ProfileDraft {
   id        Int      @id @default(1)
   data      Json
+  version   String   @default(dbgenerated("gen_random_uuid()")) // outra a cada escrita
   updatedAt DateTime @updatedAt
 }
 
