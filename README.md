@@ -59,16 +59,16 @@ O texto dos meus CVs e do meu perfil só sai daqui quando eu importo um CV.
 
 - O PDF não sai do computador e não é guardado. Só o texto dele vai ao Claude, pelo Claude Code instalado aqui, no meu plano e nunca com chave de API.
 - Antes disso, o que a API reconhece como nome, e-mail, telefone, documentos, endereço, cidade e links vira marca, como `[EMAIL_1]`. Eu vejo o texto, posso editar e mandar ocultar mais. O resto, como empresas e cargos, vai como está.
-- O que eu mando ocultar fica guardado só no banco local, vale para todas as importações seguintes e pode ser tirado da lista na tela de importação.
-- Num CV em inglês pode haver um segundo envio: para ligar cada texto ao par em português, vão os textos em inglês e os em português que já estão no rascunho, com as mesmas marcas.
-- Os textos e as datas que voltam são conferidos com o texto do CV. O que não está lá fica marcado para eu conferir.
+- O que eu mando ocultar é guardado quando envio o CV, só no banco local. Vale para todas as importações seguintes e pode ser tirado da lista na tela de importação.
+- Num CV em inglês pode haver um segundo envio, para ligar cada texto ao par em português: vão os textos em inglês que ficaram sem par e os em português que podem ser o par, com as mesmas marcas.
+- Os textos e as datas que voltam são conferidos com o texto do CV. O que não está lá fica marcado para eu conferir. O tipo de contrato, a categoria de cada skill, o tipo e a situação de cada curso e o emprego atual são leitura do Claude, sem essa marca: também confiro na revisão.
 
-Importar de novo um CV que já entrou traz os textos como estão no PDF. Um item que editei à mão continua no perfil, e a redação antiga volta como outro item. Na mesma revisão, a versão daquele arquivo é refeita: o título, o resumo e a escolha dos itens voltam a ser os do PDF. Depois de salvar o perfil, o mesmo arquivo vira uma versão nova.
+Se já existe um perfil, os CVs novos se juntam a ele, ou à revisão que estiver em andamento, a não ser que eu escolha começar do zero. O que já está preenchido não é trocado: um item em português que reescrevi continua lá, e a redação do PDF entra como outro item. Só a versão de CV muda: um arquivo com o mesmo nome, enviado de novo na mesma revisão, refaz a versão dele; depois de salvar o perfil, cria outra.
 
 ## Decisões
 
 - **Roda só no meu computador.** A API escuta em `127.0.0.1`, o banco é local e o repositório só tem dados fictícios.
-- **Nada de inventar.** Na importação, o Claude copia o que está no CV, e o app marca o que não achar lá. Uma versão de CV escolhe e ordena itens que já estão no perfil. Quando o app passar a adaptar textos com IA (M4), um validador vai barrar número ou tecnologia que não esteja lá.
+- **Nada de inventar.** Na importação, o Claude copia o que está no CV, e o app marca o texto ou a data que não achar lá. Uma versão de CV escolhe e ordena itens que já estão no perfil. Quando o app passar a adaptar textos com IA (M4), um validador vai barrar número ou tecnologia que não esteja lá.
 - **Sem automação em sites de terceiros.** Nada de bot, scraping com login ou candidatura automática. A ferramenta prepara, e quem clica sou eu.
 
 ## Roadmap
