@@ -44,7 +44,7 @@ export function matchEducation(
           language,
           education,
           'course',
-          education.id,
+          noteItem(education),
           course,
         );
       // The school's name may be translated too: then the start has to agree.
@@ -68,12 +68,12 @@ export function matchEducation(
 export function mergeEducation(merge: Merge, match: EducationMatch): void {
   const { read } = match;
   const education = match.found ?? addEducation(merge.draft, read);
-  const { id } = education;
-  fill(merge, education, 'institution', read.institution, id);
-  write(merge, education, 'course', read.course, id);
+  const at = noteItem(education);
+  fill(merge, education, 'institution', read.institution, at);
+  write(merge, education, 'course', read.course, at);
   education.kind ||= read.kind ?? '';
   education.status ||= read.status ?? '';
-  fillStart(merge, education, cleanDate(read.start));
+  fillStart(merge, education, at, cleanDate(read.start));
   const end = cleanDate(read.end);
   // Ongoing does not contradict the expected end of an ongoing course, and
   // does not make a finished course with no end a current one.
@@ -81,8 +81,11 @@ export function mergeEducation(merge: Merge, match: EducationMatch): void {
     !end &&
     read.status === 'EM_ANDAMENTO' &&
     (education.status === 'EM_ANDAMENTO' ? !education.end : !!education.end);
-  fillEnd(merge, education, ongoing ? null : end);
+  fillEnd(merge, education, at, ongoing ? null : end);
 }
+
+const noteItem = ({ id }: Education) =>
+  ({ list: 'education', itemId: id }) as const;
 
 function addEducation(
   { profile }: ProfileDraft,

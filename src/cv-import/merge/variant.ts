@@ -4,6 +4,7 @@ import { appearsIn } from '../source.js';
 import {
   addNote,
   fold,
+  isAbout,
   type Merge,
   NOT_FOUND,
   type ReadCv,
@@ -64,11 +65,10 @@ export function saveVariant({ draft, cv, bulletIds, skillNames }: Merge): void {
     const value = variant[field];
     // An unchanged text keeps the notes it has, or the owner dismissed.
     if (previous?.[field] === value) continue;
-    draft.notes = draft.notes.filter(
-      (note) => !(note.itemId === variant.id && note.field === field),
-    );
+    const at = { list: 'variants', itemId: variant.id } as const;
+    draft.notes = draft.notes.filter((note) => !isAbout(note, at, field));
     if (value && !appearsIn(value, cv.source)) {
-      addNote({ draft }, variant.id, field, NOT_FOUND);
+      addNote({ draft }, at, field, NOT_FOUND);
     }
   }
 }

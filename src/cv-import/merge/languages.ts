@@ -21,10 +21,12 @@ export type LanguageMatch = Match & {
 };
 
 /** Notes need something to point at, and a language has no id. */
-export const languageKey = (
+const languageKey = (
   { name, translations }: SpokenLanguage,
   language: TranslationLanguage,
 ) => name || translations[language].name;
+
+const noteItem = (itemId: string) => ({ list: 'languages', itemId }) as const;
 
 export function matchLanguages(
   draft: ProfileDraft,
@@ -42,7 +44,7 @@ export function matchLanguages(
             language,
             spoken,
             'name',
-            languageKey(spoken, language),
+            noteItem(languageKey(spoken, language)),
             entry.name,
           )),
     ),
@@ -62,10 +64,10 @@ export function mergeLanguage(merge: Merge, match: LanguageMatch): void {
     merge.draft.profile.languages.push(spoken);
   }
   const key = spoken.name || (language ? languageKey(spoken, language) : '');
-  const itemId = key || read.name;
+  const at = noteItem(key || read.name);
   // An equal name needs no translation.
   if (!language || !same(spoken.name, read.name)) {
-    write(merge, spoken, 'name', read.name, itemId);
+    write(merge, spoken, 'name', read.name, at);
   }
-  write(merge, spoken, 'level', read.level, itemId);
+  write(merge, spoken, 'level', read.level, at);
 }

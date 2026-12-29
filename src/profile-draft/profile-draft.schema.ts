@@ -138,11 +138,28 @@ export const DraftProfileSchema = z.strictObject({
   variants: z.array(Variant),
 });
 
+/** The lists of the profile: an item's id is only unique inside its own. */
+const NoteList = z.enum([
+  'experiences',
+  'projects',
+  'bullets',
+  'skills',
+  'education',
+  'languages',
+  'variants',
+]);
+
 export const ProfileDraftSchema = z.strictObject({
   profile: DraftProfileSchema,
-  /** Things the owner should check; `itemId` says where. */
+  /** Things the owner should check; `list` and `itemId` say where. */
   notes: z.array(
-    z.strictObject({ id: Id, itemId: Text, field: Text, message: Text }),
+    z.strictObject({
+      id: Id,
+      list: NoteList,
+      itemId: Text,
+      field: Text,
+      message: Text,
+    }),
   ),
   /** The imported files and the variant each one became. */
   files: z.array(

@@ -165,25 +165,36 @@ function tellsExperience(
   return (
     sameKey(experience.role, role) ||
     (!!language &&
-      isTranslation(draft, language, experience, 'role', experience.id, role))
+      isTranslation(
+        draft,
+        language,
+        experience,
+        'role',
+        noteItem(experience),
+        role,
+      ))
   );
 }
 
 export function mergeExperience(merge: Merge, match: ExperienceMatch): void {
   const { read } = match;
   const experience = match.found ?? addExperience(merge.draft, read);
-  const { id, role } = experience;
-  fill(merge, experience, 'company', read.company, id);
+  const { role } = experience;
+  const at = noteItem(experience);
+  fill(merge, experience, 'company', read.company, at);
   if (!merge.language && role && read.role && !same(role, read.role)) {
-    addNote(merge, id, 'role', otherRole(read.role));
+    addNote(merge, at, 'role', otherRole(read.role));
   }
-  write(merge, experience, 'role', read.role, id);
-  write(merge, experience, 'context', read.context, id);
+  write(merge, experience, 'role', read.role, at);
+  write(merge, experience, 'context', read.context, at);
   experience.contract ||= read.contract ?? '';
-  fillStart(merge, experience, cleanDate(read.start));
-  fillEnd(merge, experience, read.current ? null : cleanDate(read.end));
+  fillStart(merge, experience, at, cleanDate(read.start));
+  fillEnd(merge, experience, at, read.current ? null : cleanDate(read.end));
   for (const bullet of match.bullets) mergeBullet(merge, experience, bullet);
 }
+
+const noteItem = ({ id }: Experience) =>
+  ({ list: 'experiences', itemId: id }) as const;
 
 function addExperience(
   { profile }: ProfileDraft,

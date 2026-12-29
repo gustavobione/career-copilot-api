@@ -119,7 +119,8 @@ describe('Profile draft (e2e)', () => {
     draft.profile.skills[0].level = '';
     draft.notes.push({
       id: 'note-1',
-      itemId: 'skill:Cypress',
+      list: 'skills',
+      itemId: 'Cypress',
       field: 'level',
       message: 'Confira.',
     });
@@ -136,6 +137,19 @@ describe('Profile draft (e2e)', () => {
     const saved = await http().get('/profile-draft').expect(200);
     expect(saved.body).toEqual(res.body);
     expect(JSON.stringify(saved.body.draft)).toBe(JSON.stringify(draft));
+  });
+
+  it.each([
+    ['sem lista', {}],
+    ['com uma lista desconhecida', { list: 'identity' }],
+  ])('PUT com um aviso %s → 400', async (_, list) => {
+    await start('EMPTY').expect(201);
+    const note = { id: 'note-1', itemId: 'qa', field: 'end', message: 'Veja.' };
+
+    const res = await put({ ...makeDraft(), notes: [{ ...note, ...list }] });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.issues[0].path).toBe('draft.notes.0.list');
   });
 
   it.each([
@@ -543,6 +557,17 @@ describe('Profile draft (e2e)', () => {
       Object.keys(experience.translations.properties.en.properties),
     ).toEqual(['role', 'context']);
     expect(experience.translations.required).toEqual(['en']);
+    const note = ProfileDraft.properties.notes.items;
+    expect(note.required).toContain('list');
+    expect(note.properties.list.enum).toEqual([
+      'experiences',
+      'projects',
+      'bullets',
+      'skills',
+      'education',
+      'languages',
+      'variants',
+    ]);
     expect(ProfileDraftView.required).toEqual(['draft', 'issues', 'version']);
 
     const json = (content: { content: Record<string, { schema: unknown }> }) =>

@@ -125,7 +125,8 @@ function merge(...cvs: (ReadCv | [ReadCv, [string, string][]])[]) {
 
 const messages = (draft: ProfileDraft) =>
   draft.notes.map(
-    ({ itemId, field, message }) => `${itemId} ${field}: ${message}`,
+    ({ list, itemId, field, message }) =>
+      `${list} ${itemId} ${field}: ${message}`,
   );
 
 const NOT_FOUND = 'Não achei este texto no PDF. Confira.';
@@ -504,7 +505,7 @@ describe('mergeCv', () => {
       const draft = merge(cv({ experiences: [experience()] }), other, other);
       expect(draft.profile.experiences[0].role).toBe('Analista de QA');
       expect(messages(draft)).toEqual([
-        'nimbus-ficticia role: Outro CV traz o cargo "Tester".',
+        'experiences nimbus-ficticia role: Outro CV traz o cargo "Tester".',
       ]);
     });
 
@@ -616,8 +617,8 @@ describe('mergeCv', () => {
       });
       read.source = 'Nimbus Fictícia\nAnalista de QA\n2024';
       expect(messages(merge(read))).toEqual([
-        `nimbus-ficticia start: ${CHECK_DATE}`,
-        `nimbus-ficticia end: ${CHECK_DATE}`,
+        `experiences nimbus-ficticia start: ${CHECK_DATE}`,
+        `experiences nimbus-ficticia end: ${CHECK_DATE}`,
       ]);
     });
   });
@@ -630,9 +631,9 @@ describe('mergeCv', () => {
         .replace('Rotina de estudos.', '')
         .replace('QA com foco em automação.', '');
       expect(messages(merge(read))).toEqual([
-        `nimbus-ficticia-2 text: ${NOT_FOUND}`,
-        `estudo-em-dia description: ${NOT_FOUND}`,
-        `qa-pt summary: ${NOT_FOUND}`,
+        `bullets nimbus-ficticia-2 text: ${NOT_FOUND}`,
+        `projects estudo-em-dia description: ${NOT_FOUND}`,
+        `variants qa-pt summary: ${NOT_FOUND}`,
       ]);
     });
 
@@ -979,14 +980,14 @@ describe('mergeCv', () => {
       });
       expect(messages(draft)).toEqual(
         [
-          'nimbus-ficticia-1 text',
-          'orbita-exemplo role',
-          'orbita-exemplo context',
-          'diary description',
-          'Manual testing name',
-          'faculdade-modelo course',
-          'English name',
-          'English level',
+          'bullets nimbus-ficticia-1 text',
+          'experiences orbita-exemplo role',
+          'experiences orbita-exemplo context',
+          'projects diary description',
+          'skills Manual testing name',
+          'education faculdade-modelo course',
+          'languages English name',
+          'languages English level',
         ].map((where) => `${where}: ${NO_PORTUGUESE}`),
       );
     });
@@ -1171,8 +1172,8 @@ describe('mergeCv', () => {
       expect(draft.profile.experiences[0].bullets).toHaveLength(1);
       expect(bullet.translations.en.text).toBe('Tested the app.');
       expect(messages(draft)).toEqual([
-        'nimbus-ficticia translations.en.role: Outro CV traz outra tradução: "Tester".',
-        'nimbus-ficticia-1 translations.en.text: Outro CV traz outra tradução: "I tested the app.".',
+        'experiences nimbus-ficticia translations.en.role: Outro CV traz outra tradução: "Tester".',
+        'bullets nimbus-ficticia-1 translations.en.text: Outro CV traz outra tradução: "I tested the app.".',
       ]);
       expect(pairItems(draft, other)).toEqual({ source: [], target: [] });
       expect(mergeCv(draft, other)).toEqual(draft);
@@ -1438,14 +1439,16 @@ describe('dates that differ between CVs', () => {
     const draft = two({}, { current: false, end: '2025-03' });
     expect(draft.profile.experiences[0].end).toBeNull();
     expect(messages(draft)).toEqual([
-      `nimbus-ficticia end: ${otherDate('2025-03')}`,
+      `experiences nimbus-ficticia end: ${otherDate('2025-03')}`,
     ]);
   });
 
   it('notes a current job that had ended', () => {
     const draft = two({ current: false, end: '2025-03' }, {});
     expect(draft.profile.experiences[0].end).toBe('2025-03');
-    expect(messages(draft)).toEqual([`nimbus-ficticia end: ${ONGOING}`]);
+    expect(messages(draft)).toEqual([
+      `experiences nimbus-ficticia end: ${ONGOING}`,
+    ]);
   });
 
   it('notes another end', () => {
@@ -1454,7 +1457,7 @@ describe('dates that differ between CVs', () => {
       { current: false, end: '2025-05' },
     );
     expect(messages(draft)).toEqual([
-      `nimbus-ficticia end: ${otherDate('2025-05')}`,
+      `experiences nimbus-ficticia end: ${otherDate('2025-05')}`,
     ]);
   });
 
@@ -1467,7 +1470,7 @@ describe('dates that differ between CVs', () => {
       ),
     );
     expect(messages(draft)).toEqual([
-      `faculdade-modelo start: ${otherDate('2020-02')}`,
+      `education faculdade-modelo start: ${otherDate('2020-02')}`,
     ]);
   });
 
@@ -1489,9 +1492,11 @@ describe('dates that differ between CVs', () => {
         ),
       );
     const ongoing = { status: 'EM_ANDAMENTO', end: null } as const;
-    expect(courses({}, ongoing)).toEqual([`faculdade-modelo end: ${ONGOING}`]);
+    expect(courses({}, ongoing)).toEqual([
+      `education faculdade-modelo end: ${ONGOING}`,
+    ]);
     expect(courses(ongoing, {})).toEqual([
-      `faculdade-modelo end: ${otherDate('2023-12')}`,
+      `education faculdade-modelo end: ${otherDate('2023-12')}`,
     ]);
     // An expected end does not contradict "ongoing".
     expect(
@@ -1704,5 +1709,74 @@ describe('the same career in five CVs', () => {
     ['a repeated file', [front, qa, front, stack, qaEn, frontEn, qaEn, qa]],
   ])('says the same in %s', (_, cvs) => {
     expect(facts(run(cvs))).toEqual(expected);
+  });
+});
+
+describe('items of different lists with the same id', () => {
+  const school = 'Universidade Exemplo';
+  const worked = experience({
+    company: school,
+    start: '2024-03',
+    end: '2025-05',
+    current: false,
+  });
+  const studied = education({ institution: school });
+
+  it('keeps a note for each, and none twice', () => {
+    const read = cv({ experiences: [worked], education: [studied] });
+    read.source = read.source.replace('05/2025', '').replace('12/2023', '');
+
+    const draft = merge(read);
+
+    expect(messages(draft)).toEqual([
+      `experiences universidade-exemplo end: ${CHECK_DATE}`,
+      `education universidade-exemplo end: ${CHECK_DATE}`,
+    ]);
+    expect(mergeCv(draft, read)).toEqual(draft);
+  });
+
+  it('keeps a note for a skill and one for a language of the same name', () => {
+    const read = cv({
+      skills: [skill('Esperanto')],
+      languages: [{ name: 'Esperanto', level: null }],
+    });
+    read.source = '';
+
+    expect(messages(merge(read))).toEqual([
+      `skills Esperanto name: ${NOT_FOUND}`,
+      `languages Esperanto name: ${NOT_FOUND}`,
+    ]);
+  });
+
+  it('settles the skill without settling the language', () => {
+    const draft = merge(
+      en({
+        skills: [skill('Esperanto')],
+        languages: [{ name: 'Esperanto', level: null }],
+      }),
+      cv({ skills: [skill('Esperanto')] }),
+    );
+
+    expect(messages(draft)).toEqual([
+      `languages Esperanto name: ${NO_PORTUGUESE}`,
+    ]);
+  });
+
+  it('does not take what was noted for a skill as said of a language', () => {
+    const draft = merge(cv({ languages: [{ name: 'Libras', level: null }] }));
+    draft.notes.push({
+      id: 'note-1',
+      list: 'skills',
+      itemId: 'Libras',
+      field: 'translations.en.name',
+      message: 'Outro CV traz outra tradução: "Sign language".',
+    });
+
+    const next = mergeCv(
+      draft,
+      en({ languages: [{ name: 'Sign language', level: null }] }),
+    );
+
+    expect(next.profile.languages).toHaveLength(2);
   });
 });

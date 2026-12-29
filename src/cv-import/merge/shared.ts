@@ -26,6 +26,13 @@ export type Bullet = Experience['bullets'][number];
 export type Skill = Profile['skills'][number];
 export type Education = Profile['education'][number];
 export type SpokenLanguage = Profile['languages'][number];
+type Note = ProfileDraft['notes'][number];
+
+/** The item a note is about. */
+export type NoteItem = Pick<Note, 'list' | 'itemId'>;
+
+export const isAbout = (note: Note, at: NoteItem, field: string) =>
+  note.list === at.list && note.itemId === at.itemId && note.field === field;
 
 /** An entry of the CV and the draft item it is about, if there is one. */
 export type Match = { found?: object };
@@ -105,30 +112,27 @@ const otherTranslation = (text: string) =>
 
 export function addNote(
   { draft }: Pick<Merge, 'draft'>,
-  itemId: string,
+  at: NoteItem,
   field: string,
   message: string,
 ): void {
   const repeated = draft.notes.some(
-    (note) =>
-      note.itemId === itemId &&
-      note.field === field &&
-      note.message === message,
+    (note) => isAbout(note, at, field) && note.message === message,
   );
   if (repeated) return;
   let n = draft.notes.length + 1;
   while (draft.notes.some(({ id }) => id === `note-${n}`)) n++;
-  draft.notes.push({ id: `note-${n}`, itemId, field, message });
+  draft.notes.push({ id: `note-${n}`, ...at, field, message });
 }
 
 export function checkText(
   merge: Merge,
   value: string,
-  itemId: string,
+  at: NoteItem,
   field: string,
 ): void {
   if (!appearsIn(value, merge.cv.source)) {
-    addNote(merge, itemId, field, NOT_FOUND);
+    addNote(merge, at, field, NOT_FOUND);
   }
 }
 
@@ -138,27 +142,22 @@ export function fill<K extends string>(
   item: Record<K, string>,
   key: K,
   value: string | null,
-  itemId: string,
+  at: NoteItem,
 ): void {
   if (item[key] !== '' || !value) return;
   item[key] = value;
-  checkText(merge, value, itemId, key);
-  dropMissingPortuguese(merge, itemId, key);
+  checkText(merge, value, at, key);
+  dropMissingPortuguese(merge, at, key);
 }
 
 /** A Portuguese CV brought the text a note was asking for. */
 export function dropMissingPortuguese(
   { draft }: Merge,
-  itemId: string,
+  at: NoteItem,
   field: string,
 ): void {
   draft.notes = draft.notes.filter(
-    (note) =>
-      !(
-        note.itemId === itemId &&
-        note.field === field &&
-        note.message === NO_PORTUGUESE
-      ),
+    (note) => !(isAbout(note, at, field) && note.message === NO_PORTUGUESE),
   );
 }
 
@@ -175,7 +174,7 @@ export function isTranslation<K extends string>(
   language: TranslationLanguage,
   item: Translatable<K>,
   key: K,
-  itemId: string,
+  at: NoteItem,
   text: string,
 ): boolean {
   const kept = item.translations[language][key];
@@ -184,9 +183,7 @@ export function isTranslation<K extends string>(
     (kept !== '' && same(kept, text)) ||
     draft.notes.some(
       (note) =>
-        note.itemId === itemId &&
-        note.field === field &&
-        note.message === otherTranslation(text),
+        isAbout(note, at, field) && note.message === otherTranslation(text),
     )
   );
 }
@@ -197,20 +194,20 @@ export function write<K extends string>(
   item: Translatable<K>,
   key: K,
   value: string | null,
-  itemId: string,
+  at: NoteItem,
 ): void {
   const { language } = merge;
-  if (!language) return fill(merge, item, key, value, itemId);
+  if (!language) return fill(merge, item, key, value, at);
   if (!value) return;
   const translation = item.translations[language];
   const field = `translations.${language}.${key}`;
   if (translation[key] === '') {
     // Records of a generic key do not take assignment by property.
     Object.assign(translation, { [key]: value });
-    checkText(merge, value, itemId, field);
-    if (item[key] === '') addNote(merge, itemId, key, NO_PORTUGUESE);
+    checkText(merge, value, at, field);
+    if (item[key] === '') addNote(merge, at, key, NO_PORTUGUESE);
   } else if (!same(translation[key], value)) {
-    addNote(merge, itemId, field, otherTranslation(value));
+    addNote(merge, at, field, otherTranslation(value));
   }
 }
 
@@ -229,48 +226,50 @@ function completed(current: string, found: string): string {
 function checkDate(
   merge: Merge,
   date: string,
-  itemId: string,
+  at: NoteItem,
   field: string,
 ): void {
   if (!dateAppearsIn(date, merge.cv.source)) {
-    addNote(merge, itemId, field, CHECK_DATE);
+    addNote(merge, at, field, CHECK_DATE);
   }
 }
 
 export function fillStart(
   merge: Merge,
-  item: { id: string; start: string },
+  item: { start: string },
+  at: NoteItem,
   found: string,
 ): void {
   if (found && item.start && !sameDate(item.start, found)) {
-    addNote(merge, item.id, 'start', otherDate(found));
+    addNote(merge, at, 'start', otherDate(found));
   }
   const start = completed(item.start, found);
   if (start === item.start) return;
   item.start = start;
-  checkDate(merge, start, item.id, 'start');
+  checkDate(merge, start, at, 'start');
 }
 
 /** `null` is "still going on": it only takes the place of a missing date. */
 export function fillEnd(
   merge: Merge,
-  item: { id: string; end: string | null },
+  item: { end: string | null },
+  at: NoteItem,
   found: string | null,
 ): void {
   if (item.end === null) {
-    if (found) addNote(merge, item.id, 'end', otherDate(found));
+    if (found) addNote(merge, at, 'end', otherDate(found));
     return;
   }
   if (found === null) {
     if (item.end === '') item.end = null;
-    else addNote(merge, item.id, 'end', STILL_ONGOING);
+    else addNote(merge, at, 'end', STILL_ONGOING);
     return;
   }
   if (found && item.end && !sameDate(item.end, found)) {
-    addNote(merge, item.id, 'end', otherDate(found));
+    addNote(merge, at, 'end', otherDate(found));
   }
   const end = completed(item.end, found);
   if (end === item.end) return;
   item.end = end;
-  checkDate(merge, end, item.id, 'end');
+  checkDate(merge, end, at, 'end');
 }

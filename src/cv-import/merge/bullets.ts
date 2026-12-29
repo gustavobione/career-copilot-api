@@ -25,7 +25,7 @@ export function matchBullets(
     read,
     found: existing.find((bullet) =>
       language
-        ? isTranslation(draft, language, bullet, 'text', bullet.id, read)
+        ? isTranslation(draft, language, bullet, 'text', noteItem(bullet), read)
         : same(bullet.text, read),
     ),
   }));
@@ -57,9 +57,11 @@ export function mergeBullet(
     parent.bullets.push(bullet);
     merge.newBullets.add(bullet);
   }
-  write(merge, bullet, 'text', match.read, bullet.id);
+  write(merge, bullet, 'text', match.read, noteItem(bullet));
   merge.bulletIds.push(bullet.id);
 }
+
+const noteItem = ({ id }: Bullet) => ({ list: 'bullets', itemId: id }) as const;
 
 export function allBullets({ profile }: ProfileDraft): Bullet[] {
   return [...profile.experiences, ...profile.projects].flatMap(

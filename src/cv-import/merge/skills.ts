@@ -45,12 +45,16 @@ export function matchSkills(
             language,
             skill,
             'name',
-            skill.name,
+            noteItem(skill),
             entry.name,
           )),
     ),
   }));
 }
+
+/** A skill has no id either: variants and bullets know it by name. */
+const noteItem = ({ name }: Skill) =>
+  ({ list: 'skills', itemId: name }) as const;
 
 export function mergeSkill(merge: Merge, match: SkillMatch): void {
   const { read } = match;
@@ -71,12 +75,12 @@ export function mergeSkill(merge: Merge, match: SkillMatch): void {
     };
     merge.draft.profile.skills.push(skill);
     merge.newSkills.add(skill);
-    checkText(merge, read.name, skill.name, 'name');
-    if (language) addNote(merge, skill.name, 'name', NO_PORTUGUESE);
+    checkText(merge, read.name, noteItem(skill), 'name');
+    if (language) addNote(merge, noteItem(skill), 'name', NO_PORTUGUESE);
   } else if (language && !hasName(skill, read.name)) {
-    write(merge, skill, 'name', read.name, skill.name);
+    write(merge, skill, 'name', read.name, noteItem(skill));
   } else if (!language) {
-    dropMissingPortuguese(merge, skill.name, 'name');
+    dropMissingPortuguese(merge, noteItem(skill), 'name');
   }
   skill.category ||= read.category ?? '';
   merge.skillNames.push(skill.name);

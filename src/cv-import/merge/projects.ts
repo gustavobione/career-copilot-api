@@ -71,7 +71,7 @@ function tellsProject(
       language,
       project,
       'description',
-      project.id,
+      noteItem(project),
       description,
     )
   ) {
@@ -83,17 +83,20 @@ function tellsProject(
 export function mergeProject(merge: Merge, match: ProjectMatch): void {
   const { read } = match;
   const project = match.found ?? addProject(merge.draft, read);
-  const { id } = project;
-  fill(merge, project, 'name', read.name, id);
+  const at = noteItem(project);
+  fill(merge, project, 'name', read.name, at);
   const url = webAddress(read.url);
   if (!project.url && url) {
     project.url = url;
     // As the CV wrote it, without the protocol added here.
-    checkText(merge, read.url!, id, 'url');
+    checkText(merge, read.url!, at, 'url');
   }
-  write(merge, project, 'description', read.description, id);
+  write(merge, project, 'description', read.description, at);
   for (const bullet of match.bullets) mergeBullet(merge, project, bullet);
 }
+
+const noteItem = ({ id }: Project) =>
+  ({ list: 'projects', itemId: id }) as const;
 
 /** The text as an http(s) address; '' when it is not one. */
 export function webAddress(text: string | null): string {
