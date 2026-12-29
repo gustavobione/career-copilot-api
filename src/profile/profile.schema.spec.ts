@@ -83,7 +83,7 @@ describe('validateProfile', () => {
     expect(errorOf(profile).issues).toEqual([
       {
         path: 'projects.0.bullets.0.id',
-        message: 'Id de bullet repetido: "acme-2".',
+        message: 'Id de item repetido: "acme-2".',
       },
     ]);
   });
@@ -109,7 +109,7 @@ describe('validateProfile', () => {
     expect(errorOf(profile).issues).toEqual([
       {
         path: 'variants.0.bulletIds.2',
-        message: 'Bullet inexistente: "sumiu".',
+        message: 'Item inexistente: "sumiu".',
       },
     ]);
   });
@@ -141,7 +141,7 @@ describe('validateProfile', () => {
     expect(errorOf(profile).issues).toEqual([
       {
         path: 'variants.0.bulletIds.2',
-        message: 'Bullet repetido na variante: "acme-1".',
+        message: 'Item repetido na versão de CV: "acme-1".',
       },
     ]);
   });
@@ -152,7 +152,7 @@ describe('validateProfile', () => {
     expect(errorOf(profile).issues).toEqual([
       {
         path: 'variants.0.skillNames.1',
-        message: 'Skill repetida na variante: "Cypress".',
+        message: 'Skill repetida na versão de CV: "Cypress".',
       },
     ]);
   });

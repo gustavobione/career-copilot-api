@@ -446,7 +446,7 @@ describe('renderResumeHtml', () => {
     const error = errorOf(makeProfile(), 'sumiu');
     expect(error.getStatus()).toBe(404);
     expect(error.code).toBe('NOT_FOUND');
-    expect(error.message).toBe('Variante não encontrada: "sumiu".');
+    expect(error.message).toBe('Versão de CV não encontrada: "sumiu".');
   });
 
   it.each(['qa-pt', 'front-en'])('renderiza o exemplo %s', (variantId) => {

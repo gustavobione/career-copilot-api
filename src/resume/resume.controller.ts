@@ -10,8 +10,8 @@ import {
 } from './resume.service.js';
 
 const variantErrors = {
-  404: 'Variante ou perfil não encontrado.',
-  422: 'Falta tradução no perfil para o idioma da variante.',
+  404: 'Versão de CV ou perfil não encontrado.',
+  422: 'Falta tradução no perfil para o idioma da versão de CV.',
 };
 
 @Controller('resumes')

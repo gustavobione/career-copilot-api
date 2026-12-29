@@ -185,7 +185,7 @@ export const ProfileSchema = z
         bullets.forEach((bullet, j) => {
           const path = [list, i, 'bullets', j];
           if (bulletIds.has(bullet.id)) {
-            report([...path, 'id'], `Id de bullet repetido: "${bullet.id}".`);
+            report([...path, 'id'], `Id de item repetido: "${bullet.id}".`);
           }
           bulletIds.add(bullet.id);
           checkSkills(bullet.skills, [...path, 'skills']);
@@ -196,22 +196,19 @@ export const ProfileSchema = z
     profile.variants.forEach((variant, i) => {
       variant.bulletIds.forEach((id, j) => {
         if (!bulletIds.has(id)) {
-          report(
-            ['variants', i, 'bulletIds', j],
-            `Bullet inexistente: "${id}".`,
-          );
+          report(['variants', i, 'bulletIds', j], `Item inexistente: "${id}".`);
         }
       });
       checkSkills(variant.skillNames, ['variants', i, 'skillNames']);
       checkRepeated(
         variant.bulletIds,
         (j) => ['variants', i, 'bulletIds', j],
-        'Bullet repetido na variante',
+        'Item repetido na versão de CV',
       );
       checkRepeated(
         variant.skillNames,
         (j) => ['variants', i, 'skillNames', j],
-        'Skill repetida na variante',
+        'Skill repetida na versão de CV',
       );
     });
 

@@ -22,7 +22,7 @@ export function renderResumeHtml(profile: Profile, variantId: string): string {
     throw new ApiError(
       404,
       'NOT_FOUND',
-      `Variante não encontrada: "${variantId}".`,
+      `Versão de CV não encontrada: "${variantId}".`,
     );
   }
 
