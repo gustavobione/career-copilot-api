@@ -19,13 +19,18 @@ import { z } from 'zod';
 import { ApiErrorResponses } from '../common/api-error-responses.js';
 import { validateWith } from '../common/zod-validation.js';
 import type { Profile } from '../profile/profile.schema.js';
-import type { ProfileDraftView } from './profile-draft.schema.js';
+import {
+  type ProfileDraftView,
+  PublishDraftSchema,
+} from './profile-draft.schema.js';
 import { ProfileDraftService } from './profile-draft.service.js';
 
 const StartBody = z.strictObject({ from: z.enum(['EMPTY', 'PROFILE']) });
 
 // These components are registered in `src/openapi.ts`.
 const viewRef = { $ref: getSchemaPath('ProfileDraftView') };
+
+const conflict = 'O rascunho mudou em outro lugar.';
 
 @Controller('profile-draft')
 export class ProfileDraftController {
@@ -59,11 +64,23 @@ export class ProfileDraftController {
   }
 
   @Put()
-  @ApiBody({ schema: { $ref: getSchemaPath('ProfileDraft') } })
+  @ApiBody({
+    // `SaveDraftSchema`, pointing at the component the draft already has.
+    schema: {
+      type: 'object',
+      required: ['version', 'draft'],
+      additionalProperties: false,
+      properties: {
+        version: { type: 'string' },
+        draft: { $ref: getSchemaPath('ProfileDraft') },
+      },
+    },
+  })
   @ApiOkResponse({ schema: viewRef })
   @ApiErrorResponses({
     400: 'Rascunho inválido.',
     404: 'Nenhum rascunho em andamento.',
+    409: conflict,
   })
   save(@Body() body: unknown): Promise<ProfileDraftView> {
     return this.drafts.save(body);
@@ -79,12 +96,18 @@ export class ProfileDraftController {
 
   @Post('publish')
   @HttpCode(200)
+  @ApiBody({
+    schema: z.toJSONSchema(PublishDraftSchema, {
+      target: 'openapi-3.0',
+    }) as SchemaObject,
+  })
   @ApiOkResponse({ schema: { $ref: getSchemaPath('Profile') } })
   @ApiErrorResponses({
     400: 'O rascunho ainda tem pendências.',
     404: 'Nenhum rascunho em andamento.',
+    409: conflict,
   })
-  publish(): Promise<Profile> {
-    return this.drafts.publish();
+  publish(@Body() body: unknown): Promise<Profile> {
+    return this.drafts.publish(body);
   }
 }

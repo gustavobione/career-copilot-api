@@ -299,6 +299,22 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
 
     const importCv = (body: object) => http().post('/cv-import/cvs').send(body);
 
+    const currentVersion = async (): Promise<string> =>
+      (await http().get('/profile-draft').expect(200)).body.version;
+
+    /** Writes over the draft as a screen that has just read it. */
+    const putDraft = async (draft: object) =>
+      http()
+        .put('/profile-draft')
+        .send({ version: await currentVersion(), draft })
+        .expect(200);
+
+    const publishDraft = async () =>
+      http()
+        .post('/profile-draft/publish')
+        .send({ version: await currentVersion() })
+        .expect(200);
+
     const storedDraft = async () =>
       (await http().get('/profile-draft').expect(200)).body.draft;
 
@@ -452,7 +468,7 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       // And the owner writes contacts in an item of the draft.
       draft.profile.projects[0].bullets[0].text =
         'Publiquei o app de Ana Exemplo: ana@example.com, (11) 97777-6666.';
-      await http().put('/profile-draft').send(draft).expect(200);
+      await putDraft(draft);
 
       await importCv(en).expect(201);
 
@@ -805,8 +821,8 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       await importSecret();
       const complete = draftFromProfile(makeEnglishProfile());
       complete.profile.experiences[0].bullets[0].text = REAL;
-      await http().put('/profile-draft').send(complete).expect(200);
-      await http().post('/profile-draft/publish').expect(200);
+      await putDraft(complete);
+      await publishDraft();
       await http().post('/profile-draft').send({ from: 'PROFILE' }).expect(201);
 
       const res = await importCv(englishText('Tested the app.')).expect(201);
@@ -945,13 +961,13 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
       async (_, calls, list) => {
         replies(...list);
         const draft = draftFromProfile(makeProfile());
-        await http().put('/profile-draft').send(draft).expect(200);
+        await putDraft(draft);
 
         const running = importCv(englishText('Portuguese, native.')).then(
           (res) => res,
         );
         await wait(() => expect(prompts()).toHaveLength(calls));
-        await http().post('/profile-draft/publish').expect(200);
+        await publishDraft();
         const res = await running;
 
         expect(res.status).toBe(404);
@@ -960,6 +976,39 @@ describe('Importar CV (e2e)', { timeout: 60_000 }, () => {
         expect(await app.get(PrismaService).profileDraft.count()).toBe(0);
         const profile = await http().get('/profile').expect(200);
         expect(profile.body).toEqual(makeProfile());
+      },
+    );
+
+    it.each([
+      [
+        'a leitura',
+        1,
+        [{ ...speaks, delayMs: slow }, { output: { pairs: [] } }],
+      ],
+      ['os pares', 2, [speaks, { output: { pairs: [] }, delayMs: slow }]],
+    ])(
+      'uma edição salva durante %s fica no rascunho, junto com o CV',
+      async (_, calls, list) => {
+        replies(...list);
+        const draft = draftFromProfile(makeProfile());
+        await putDraft(draft);
+
+        const running = importCv(englishText('Portuguese, native.')).then(
+          (res) => res,
+        );
+        await wait(() => expect(prompts()).toHaveLength(calls));
+        draft.profile.identity.name = 'Bia Modelo';
+        const edited = await putDraft(draft);
+        const res = await running;
+
+        expect(res.status).toBe(201);
+        expect(prompts()).toHaveLength(2);
+        expect(res.body.draft.profile.identity.name).toBe('Bia Modelo');
+        expect(res.body.draft.files).toEqual([
+          expect.objectContaining({ name: 'QA EN.pdf' }),
+        ]);
+        expect(res.body.version).not.toBe(edited.body.version);
+        expect(res.body.version).toBe(await currentVersion());
       },
     );
 

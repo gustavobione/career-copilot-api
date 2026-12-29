@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { ApiError } from '../common/api-error.js';
 import { throwIfCanceled } from '../common/client-signal.js';
 import { HiddenTermsService } from '../hidden-terms/hidden-terms.service.js';
 import { LlmService } from '../llm/llm.service.js';
@@ -84,12 +85,12 @@ export class CvImportService {
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
     // Asked before anything is spent on Claude.
-    const { profile } = await this.drafts.load();
+    const { draft } = await this.drafts.load();
     // The text may have been edited: it is hidden again before it leaves.
     const { text, hidden } = hideAgain(
       removeCurriculoTags(cv.text),
       withTerms(
-        withIdentities(cv.hidden, cv.identity, profile.identity),
+        withIdentities(cv.hidden, cv.identity, draft.profile.identity),
         await this.storedTerms(),
       ),
     );
@@ -110,22 +111,36 @@ export class CvImportService {
 
   /**
    * Merges into the draft as it is now: the owner may edit it while Claude
-   * answers, or discard or publish it, which ends in a 404. The pairs name items by position, so they only
-   * hold while the lists sent are the same; otherwise it asks again.
+   * answers, or discard or publish it, which ends in a 404. The pairs name
+   * items by position, so they only hold while the lists sent are the same;
+   * otherwise it asks again.
    */
   private async pairAndSave(
     read: ReadCv,
     hidden: Hidden[],
     signal: AbortSignal,
   ): Promise<ProfileDraftView> {
-    let draft = await this.drafts.load();
+    let stored = await this.drafts.load();
+    let asked: { sent: ReturnType<typeof pairItems>; pairs: Pairs } | undefined;
     for (;;) {
-      const sent = pairItems(draft, read);
-      const pairs = await this.pair(sent, draft, hidden, signal);
-      draft = await this.drafts.load();
-      if (isDeepStrictEqual(pairItems(draft, read), sent)) {
-        throwIfCanceled(signal);
-        return this.drafts.save(mergeCv(draft, read, pairs));
+      const sent = pairItems(stored.draft, read);
+      if (!asked || !isDeepStrictEqual(sent, asked.sent)) {
+        const pairs = await this.pair(sent, stored.draft, hidden, signal);
+        asked = { sent, pairs };
+        stored = await this.drafts.load();
+        continue;
+      }
+      throwIfCanceled(signal);
+      try {
+        return await this.drafts.save({
+          version: stored.version,
+          draft: mergeCv(stored.draft, read, asked.pairs),
+        });
+      } catch (error) {
+        // Written by another since it was read: read it and check again.
+        const conflict = error instanceof ApiError && error.code === 'CONFLICT';
+        if (!conflict) throw error;
+        stored = await this.drafts.load();
       }
     }
   }

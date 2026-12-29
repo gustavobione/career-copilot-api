@@ -3,6 +3,7 @@ import { type INestApplication, Logger } from '@nestjs/common';
 import request from 'supertest';
 import { createApp } from '../src/app.factory.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { ProfileService } from '../src/profile/profile.service.js';
 import {
   draftFromProfile,
   emptyDraft,
@@ -40,12 +41,20 @@ describe('Profile draft (e2e)', () => {
   const saveProfile = () =>
     http().put('/profile').send(makeProfile()).expect(200);
   const start = (from: string) => http().post('/profile-draft').send({ from });
-  const publish = () => http().post('/profile-draft/publish');
-  const put = (draft: object) => http().put('/profile-draft').send(draft);
+  /** The version of the draft there is, or one of a draft there is not. */
+  const current = async (): Promise<string> =>
+    (await http().get('/profile-draft')).body.version ?? 'none';
+  const publishing = () => http().post('/profile-draft/publish');
+  const publish = async (version?: string) =>
+    publishing().send({ version: version ?? (await current()) });
+  const put = async (draft: object, version?: string) =>
+    http()
+      .put('/profile-draft')
+      .send({ version: version ?? (await current()), draft });
   /** Starts a draft and writes this one over it. */
   const putNew = async (draft: object) => {
     await start('EMPTY').expect(201);
-    await put(draft).expect(200);
+    expect((await put(draft)).status).toBe(200);
   };
 
   it('GET sem rascunho → 404', async () => {
@@ -94,8 +103,8 @@ describe('Profile draft (e2e)', () => {
 
   it('cada escrita dá uma versão nova, também a um rascunho recriado', async () => {
     const versions = [(await start('EMPTY').expect(201)).body.version];
-    versions.push((await put(makeDraft()).expect(200)).body.version);
-    versions.push((await put(makeDraft()).expect(200)).body.version);
+    versions.push((await put(makeDraft())).body.version);
+    versions.push((await put(makeDraft())).body.version);
     await http().delete('/profile-draft').expect(204);
     versions.push((await start('EMPTY').expect(201)).body.version);
     versions.push((await start('EMPTY').expect(201)).body.version);
@@ -117,7 +126,8 @@ describe('Profile draft (e2e)', () => {
     draft.files.push({ name: 'qa.pdf', lang: 'pt-BR', variantId: 'qa-pt' });
 
     await start('EMPTY').expect(201);
-    const res = await put(draft).expect(200);
+    const res = await put(draft);
+    expect(res.status).toBe(200);
     expect(res.body.draft).toEqual(draft);
     expect(res.body.issues).toEqual([
       { path: 'skills.0.level', message: 'Preencha este campo.' },
@@ -134,7 +144,7 @@ describe('Profile draft (e2e)', () => {
       'já publicado',
       async () => {
         await putNew(makeDraft());
-        await publish().expect(200);
+        expect((await publish()).status).toBe(200);
       },
     ],
     [
@@ -147,7 +157,9 @@ describe('Profile draft (e2e)', () => {
   ])('PUT num rascunho %s → 404 e nada é criado', async (_, prepare) => {
     await prepare();
 
-    const res = await put(makeDraft()).expect(404);
+    const res = await put(makeDraft());
+
+    expect(res.status).toBe(404);
 
     expect(res.body.error).toEqual({
       code: 'NOT_FOUND',
@@ -156,17 +168,132 @@ describe('Profile draft (e2e)', () => {
     expect(await prisma.profileDraft.count()).toBe(0);
   });
 
+  const conflict = {
+    code: 'CONFLICT',
+    message: 'O rascunho mudou em outro lugar.',
+  };
+
+  /** A draft that cannot be published, so the order of the answers shows. */
+  const pending = () => {
+    const draft = makeDraft();
+    draft.profile.skills[0].level = '';
+    return draft;
+  };
+
+  it.each([
+    ['PUT', 'put', '/profile-draft', { draft: emptyDraft() }],
+    ['publicar', 'post', '/profile-draft/publish', {}],
+  ] as const)(
+    '%s responde 400, depois 404, depois 409',
+    async (_, method, path, body) => {
+      const send = (fields: object) => http()[method](path).send(fields);
+      const stale = { ...body, version: 'velha' };
+
+      // With no draft: the body is looked at first.
+      await send(body).expect(400);
+      await send({ ...stale, extra: 1 }).expect(400);
+      await send(stale).expect(404);
+
+      await putNew(pending());
+
+      await send(body).expect(400);
+      const res = await send(stale).expect(409);
+      expect(res.body.error).toEqual(conflict);
+    },
+  );
+
+  it('dois PUT com a mesma versão: o segundo é 409 e o primeiro fica', async () => {
+    const { version } = (await start('EMPTY').expect(201)).body;
+
+    const first = await put(makeDraft(), version);
+    const second = await put(emptyDraft(), version);
+
+    expect([first.status, second.status]).toEqual([200, 409]);
+    const kept = await http().get('/profile-draft').expect(200);
+    expect(kept.body).toEqual(first.body);
+  });
+
+  it('dois PUT juntos com a mesma versão: um só grava', async () => {
+    const { version } = (await start('EMPTY').expect(201)).body;
+
+    const results = await Promise.all([
+      put(makeDraft(), version),
+      put(emptyDraft(), version),
+    ]);
+
+    expect(results.map(({ status }) => status).sort((a, b) => a - b)).toEqual([
+      200, 409,
+    ]);
+  });
+
+  it('um rascunho descartado e criado de novo não aceita a versão antiga', async () => {
+    const { version } = (await start('EMPTY').expect(201)).body;
+    await http().delete('/profile-draft').expect(204);
+    await start('EMPTY').expect(201);
+
+    expect((await put(makeDraft(), version)).status).toBe(409);
+    expect((await publish(version)).status).toBe(409);
+  });
+
+  it('publicar com uma versão antiga não muda o perfil nem o rascunho', async () => {
+    await saveProfile();
+    const { version } = (await start('PROFILE').expect(201)).body;
+    const changed = await put(makeDraft(), version);
+
+    const res = await publish(version);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toEqual(conflict);
+    const profile = await http().get('/profile').expect(200);
+    expect(profile.body).toEqual(makeProfile());
+    const kept = await http().get('/profile-draft').expect(200);
+    expect(kept.body).toEqual(changed.body);
+  });
+
+  it('duas publicações juntas: uma 200, a outra 404, o perfil salvo uma vez', async () => {
+    await putNew(makeDraft());
+    const saves = vi.spyOn(app.get(ProfileService), 'save');
+    const version = await current();
+
+    const results = await Promise.all([publish(version), publish(version)]);
+
+    expect(results.map(({ status }) => status).sort((a, b) => a - b)).toEqual([
+      200, 404,
+    ]);
+    expect(saves).toHaveBeenCalledTimes(1);
+    saves.mockRestore();
+  });
+
+  it('um PUT no meio da publicação espera e é 404', async () => {
+    await putNew(makeDraft());
+    const version = await current();
+    const profiles = app.get(ProfileService);
+    const save = profiles.save.bind(profiles);
+    let late: ReturnType<typeof put> | undefined;
+    const saves = vi
+      .spyOn(profiles, 'save')
+      .mockImplementation(async (...args) => {
+        // Sent while the publish holds the draft; not awaited, as it waits.
+        late = put(emptyDraft(), version).then((res) => res);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return save(...args);
+      });
+
+    expect((await publish(version)).status).toBe(200);
+    expect((await late)?.status).toBe(404);
+    expect(await prisma.profileDraft.count()).toBe(0);
+    saves.mockRestore();
+  });
+
   it('PUT fora do formato sem rascunho → 400', async () => {
-    await put({}).expect(400);
+    await http().put('/profile-draft').send({}).expect(400);
   });
 
   it('PUT fora do formato → 400 e mantém o rascunho', async () => {
     await putNew(makeDraft());
 
-    const res = await http()
-      .put('/profile-draft')
-      .send({ ...makeDraft(), extra: true })
-      .expect(400);
+    const res = await put({ ...makeDraft(), extra: true });
+    expect(res.status).toBe(400);
     expect(res.body.error.message).toBe('Rascunho inválido.');
 
     const saved = await http().get('/profile-draft').expect(200);
@@ -182,7 +309,7 @@ describe('Profile draft (e2e)', () => {
   });
 
   it('publicar sem rascunho → 404', async () => {
-    await publish().expect(404);
+    expect((await publish()).status).toBe(404);
   });
 
   it('publicar incompleto → 400 com as pendências e nada muda', async () => {
@@ -191,7 +318,8 @@ describe('Profile draft (e2e)', () => {
     draft.profile.skills[0].level = '';
     await putNew(draft);
 
-    const res = await publish().expect(400);
+    const res = await publish();
+    expect(res.status).toBe(400);
 
     expect(res.body.error).toEqual({
       code: 'VALIDATION_ERROR',
@@ -207,7 +335,8 @@ describe('Profile draft (e2e)', () => {
     await saveProfile();
     await putNew(makeDraft());
 
-    const res = await publish().expect(200);
+    const res = await publish();
+    expect(res.status).toBe(200);
 
     const expected = makeProfile();
     expected.identity.name = 'Bia Exemplo';
@@ -233,7 +362,7 @@ describe('Profile draft (e2e)', () => {
       .mockImplementation(() => {});
 
     try {
-      await publish().expect(500);
+      expect((await publish()).status).toBe(500);
     } finally {
       await prisma.$executeRawUnsafe('DROP FUNCTION refuse_delete CASCADE');
       log.mockRestore();
@@ -281,7 +410,8 @@ describe('Profile draft (e2e)', () => {
       for (const sql of broken) await prisma.$executeRawUnsafe(sql);
 
       try {
-        const res = await publish().expect(500);
+        const res = await publish();
+        expect(res.status).toBe(500);
 
         expect(res.body.error.code).toBe('INTERNAL');
         expect(logged.length).toBeGreaterThan(0);
@@ -314,7 +444,7 @@ describe('Profile draft (e2e)', () => {
     ['sem corpo', 'null'],
   ])('publicar %s com Origin %s → 403 e nada muda', async (body, origin) => {
     await readyToPublish();
-    const post = publish().set('Origin', origin);
+    const post = publishing().set('Origin', origin);
 
     const res = await (
       body === 'formulário' ? post.type('form').send('a=1') : post
@@ -335,7 +465,10 @@ describe('Profile draft (e2e)', () => {
     async (origin) => {
       await readyToPublish();
 
-      await publish().set('Origin', origin).expect(200);
+      await publishing()
+        .set('Origin', origin)
+        .send({ version: await current() })
+        .expect(200);
     },
   );
 
@@ -344,9 +477,10 @@ describe('Profile draft (e2e)', () => {
     async (host) => {
       await readyToPublish();
 
-      await publish()
+      await publishing()
         .set('Host', host)
         .set('Origin', `http://${host}`)
+        .send({ version: await current() })
         .expect(200);
     },
   );
@@ -370,7 +504,11 @@ describe('Profile draft (e2e)', () => {
       .mockImplementation(() => {});
 
     const res = await http().get('/profile-draft').expect(500);
-    await publish().expect(500);
+    // No GET can give it: taken from the row, so that the draft is looked at.
+    const { version } = await prisma.profileDraft.findUniqueOrThrow({
+      where: { id: 1 },
+    });
+    expect((await publish(version)).status).toBe(500);
 
     expect(res.body.error).toEqual({
       code: 'INTERNAL',
@@ -415,14 +553,29 @@ describe('Profile draft (e2e)', () => {
     expect(json(get.responses['200'])).toEqual(ref('ProfileDraftView'));
     expect(json(post.responses['201'])).toEqual(ref('ProfileDraftView'));
     expect(json(put.responses['200'])).toEqual(ref('ProfileDraftView'));
-    expect(json(put.requestBody)).toEqual(ref('ProfileDraft'));
+    expect(json(put.requestBody)).toMatchObject({
+      required: ['version', 'draft'],
+      properties: {
+        version: { type: 'string' },
+        draft: ref('ProfileDraft'),
+      },
+    });
+    expect(json(publishing.requestBody)).toMatchObject({
+      required: ['version'],
+      properties: { version: { type: 'string' } },
+    });
     expect(json(post.requestBody)).toMatchObject({ required: ['from'] });
     expect(remove.responses['204']).toBeDefined();
     expect(json(publishing.responses['200'])).toEqual(ref('Profile'));
     expectDocumentedErrors(get.responses, ['404', 'default']);
     expectDocumentedErrors(post.responses, ['400', '404', 'default']);
-    expectDocumentedErrors(put.responses, ['400', '404', 'default']);
+    expectDocumentedErrors(put.responses, ['400', '404', '409', 'default']);
     expectDocumentedErrors(remove.responses, ['default']);
-    expectDocumentedErrors(publishing.responses, ['400', '404', 'default']);
+    expectDocumentedErrors(publishing.responses, [
+      '400',
+      '404',
+      '409',
+      'default',
+    ]);
   });
 });

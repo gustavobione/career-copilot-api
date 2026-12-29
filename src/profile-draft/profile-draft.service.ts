@@ -4,6 +4,7 @@ import { ApiError } from '../common/api-error.js';
 import { writePersonalData } from '../common/write-personal-data.js';
 import { validateWith } from '../common/zod-validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { Profile } from '../profile/profile.schema.js';
 import { ProfileService } from '../profile/profile.service.js';
 import {
@@ -13,10 +14,12 @@ import {
   type ProfileDraft,
   ProfileDraftSchema,
   type ProfileDraftView,
+  PublishDraftSchema,
+  SaveDraftSchema,
   toProfileInput,
 } from './profile-draft.schema.js';
 
-/** There is one draft: a single row, and the last write wins. */
+/** There is one draft: a single row, written only over the version seen. */
 const DRAFT_ID = 1;
 
 type StoredDraft = { draft: ProfileDraft; version: string };
@@ -31,12 +34,14 @@ export class ProfileDraftService {
   ) {}
 
   async get(): Promise<ProfileDraftView> {
-    return view(await this.stored());
+    return view(await this.load());
   }
 
   /** The draft; 404 when none was started. */
-  async load(): Promise<ProfileDraft> {
-    return (await this.stored()).draft;
+  async load(): Promise<StoredDraft> {
+    const row = await this.row(this.prisma);
+    if (!row) throw noDraft();
+    return this.parse(row);
   }
 
   /**
@@ -64,17 +69,21 @@ export class ProfileDraftService {
    * meanwhile, it would come back partial and replace the whole profile.
    */
   async save(input: unknown): Promise<ProfileDraftView> {
-    const data = validateWith(ProfileDraftSchema, input, 'Rascunho inválido.');
+    const { version, draft } = validateWith(
+      SaveDraftSchema,
+      input,
+      'Rascunho inválido.',
+    );
+    const next = randomUUID();
     // An update alone, so that nothing happens between looking and writing.
-    const version = randomUUID();
     const { count } = await this.write(() =>
       this.prisma.profileDraft.updateMany({
-        where: { id: DRAFT_ID },
-        data: { data, version },
+        where: { id: DRAFT_ID, version },
+        data: { data: draft, version: next },
       }),
     );
-    if (count === 0) throw noDraft();
-    return view({ draft: data, version });
+    if (count === 0) throw await this.refusal(this.prisma);
+    return view({ draft, version: next });
   }
 
   async discard(): Promise<void> {
@@ -82,38 +91,45 @@ export class ProfileDraftService {
   }
 
   /** Saves the draft as the profile and deletes it: both or neither. */
-  async publish(): Promise<Profile> {
-    const { profile } = await this.load();
-    const issues = draftIssues(profile);
-    if (issues.length > 0) {
-      throw new ApiError(
-        400,
-        'VALIDATION_ERROR',
-        'O rascunho ainda tem pendências.',
-        issues,
-      );
-    }
+  async publish(input: unknown): Promise<Profile> {
+    const { version } = validateWith(
+      PublishDraftSchema,
+      input,
+      'Corpo da requisição inválido.',
+    );
     // The commit can fail too, and quote the row just as a write does.
     return writePersonalData(this.logger, 'o perfil', () =>
       this.prisma.$transaction(async (db) => {
-        const saved = await this.profiles.save(toProfileInput(profile), db);
-        await db.profileDraft.deleteMany();
-        return saved;
+        const row = await this.row(db);
+        if (!row) throw noDraft();
+        if (row.version !== version) throw changed();
+        // Deleting first holds the row: a write in between has either changed
+        // the version already, or waits for the commit and finds no draft.
+        const { count } = await db.profileDraft.deleteMany({
+          where: { id: DRAFT_ID, version },
+        });
+        if (count === 0) throw await this.refusal(db);
+        // A refusal from here on undoes the delete.
+        const { profile } = this.parse(row).draft;
+        const issues = draftIssues(profile);
+        if (issues.length > 0) {
+          throw new ApiError(
+            400,
+            'VALIDATION_ERROR',
+            'O rascunho ainda tem pendências.',
+            issues,
+          );
+        }
+        return this.profiles.save(toProfileInput(profile), db);
       }),
     );
   }
 
-  private async stored(): Promise<StoredDraft> {
-    const stored = await this.find();
-    if (!stored) throw noDraft();
-    return stored;
+  private row(db: Prisma.TransactionClient) {
+    return db.profileDraft.findUnique({ where: { id: DRAFT_ID } });
   }
 
-  private async find(): Promise<StoredDraft | undefined> {
-    const row = await this.prisma.profileDraft.findUnique({
-      where: { id: DRAFT_ID },
-    });
-    if (!row) return undefined;
+  private parse(row: { data: unknown; version: string }): StoredDraft {
     // As in `ProfileService.get`: parsing restores the key order, and bad
     // stored data is a 500.
     const result = ProfileDraftSchema.safeParse(row.data);
@@ -128,6 +144,11 @@ export class ProfileDraftService {
     );
   }
 
+  /** Why a write that named a version found no draft with it. */
+  private async refusal(db: Prisma.TransactionClient): Promise<ApiError> {
+    return (await this.row(db)) ? changed() : noDraft();
+  }
+
   private write<T>(query: () => PromiseLike<T>): Promise<T> {
     return writePersonalData(this.logger, 'o rascunho', query);
   }
@@ -135,6 +156,10 @@ export class ProfileDraftService {
 
 function noDraft(): ApiError {
   return new ApiError(404, 'NOT_FOUND', 'Nenhum rascunho em andamento.');
+}
+
+function changed(): ApiError {
+  return new ApiError(409, 'CONFLICT', 'O rascunho mudou em outro lugar.');
 }
 
 function view({ draft, version }: StoredDraft): ProfileDraftView {

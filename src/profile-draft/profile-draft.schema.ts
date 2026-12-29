@@ -150,6 +150,15 @@ export const ProfileDraftSchema = z.strictObject({
   ),
 });
 
+/** The body of a save: the draft, and the version it was edited from. */
+export const SaveDraftSchema = z.strictObject({
+  version: Text,
+  draft: ProfileDraftSchema,
+});
+
+/** The body of a publish: the version the owner saw. */
+export const PublishDraftSchema = z.strictObject({ version: Text });
+
 /** What the routes answer: the draft and what is still pending in it. */
 export const ProfileDraftViewSchema = z.object({
   draft: ProfileDraftSchema,

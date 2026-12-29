@@ -54,12 +54,12 @@ function setUp(run: () => Promise<unknown>, started = true) {
     load: async () => {
       steps.push('load');
       if (!started) throw gone();
-      return structuredClone(draft);
+      return { draft: structuredClone(draft), version: 'v1' };
     },
-    save: async (next: ProfileDraft) => {
+    save: async ({ draft: next }: { draft: ProfileDraft }) => {
       steps.push('save');
       draft = next;
-      return { draft, issues: [] };
+      return { draft, issues: [], version: 'v2' };
     },
   };
   const llm = {
@@ -139,20 +139,33 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
   /** `during` changes the stored draft while the first pair call runs. */
   function setUpPairs(
     during: (draft: ProfileDraft, terms: string[]) => ProfileDraft | undefined,
-    onSave: () => void = () => undefined,
+    onSave: (
+      draft: ProfileDraft,
+      write: (next: ProfileDraft | undefined) => void,
+    ) => void = () => undefined,
   ) {
     let stored: ProfileDraft | undefined = draftFromProfile(makeProfile());
     const inputs: string[] = [];
     const terms = fakeTerms();
+    let version = 1;
+    /** Another writer: the draft changes and so does its version. */
+    const write = (next: ProfileDraft | undefined) => {
+      stored = next;
+      version += 1;
+    };
     const drafts = {
       load: async () => {
         if (!stored) throw gone();
-        return structuredClone(stored);
+        return { draft: structuredClone(stored), version: `v${version}` };
       },
-      save: async (next: ProfileDraft) => {
-        onSave();
-        stored = next;
-        return { draft: next, issues: [] };
+      save: async (body: { version: string; draft: ProfileDraft }) => {
+        onSave(structuredClone(stored!), write);
+        if (!stored) throw gone();
+        if (body.version !== `v${version}`) {
+          throw new ApiError(409, 'CONFLICT', 'Mudou.');
+        }
+        write(body.draft);
+        return { draft: body.draft, issues: [], version: `v${version}` };
       },
     };
     const llm = {
@@ -160,7 +173,7 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
         if (input.startsWith('<curriculo>')) return read;
         inputs.push(input);
         if (inputs.length === 1) {
-          stored = during(structuredClone(stored!), terms.stored);
+          write(during(structuredClone(stored!), terms.stored));
         }
         const id = /"id":"(pt\d+)","kind":"language","text":"Português"/.exec(
           input,
@@ -246,5 +259,49 @@ describe('CvImportService.import, com o rascunho mexido durante os pares', () =>
     });
     expect(inputs).toHaveLength(1);
     expect(saved).toBe(false);
+  });
+
+  /** Another write lands after the last read, before the import's. */
+  const beforeSave = (change: (draft: ProfileDraft) => void) => {
+    let saves = 0;
+    return setUpPairs(
+      (draft) => draft,
+      (draft, write) => {
+        saves += 1;
+        if (saves > 1) return;
+        change(draft);
+        write(draft);
+      },
+    );
+  };
+
+  it('uma edição antes da gravação fica, com o CV e os mesmos pares', async () => {
+    const { service, inputs } = beforeSave((draft) => {
+      draft.profile.identity.name = 'Bia Modelo';
+    });
+
+    const { draft } = await service.import(english, live());
+
+    expect(inputs).toHaveLength(1);
+    expect(draft.profile.identity.name).toBe('Bia Modelo');
+    expect(draft.profile.languages).toEqual([paired]);
+  });
+
+  it('se a edição antes da gravação muda as listas, pede os pares de novo', async () => {
+    const { service, inputs } = beforeSave((draft) => {
+      draft.profile.languages.unshift({
+        name: 'Espanhol',
+        level: 'Básico',
+        translations: { en: { name: '', level: '' } },
+      });
+    });
+
+    const { draft } = await service.import(english, live());
+
+    expect(inputs).toHaveLength(2);
+    expect(draft.profile.languages).toEqual([
+      expect.objectContaining({ name: 'Espanhol' }),
+      paired,
+    ]);
   });
 });

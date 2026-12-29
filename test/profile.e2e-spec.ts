@@ -290,6 +290,7 @@ describe('Profile (e2e)', () => {
       'VALIDATION_ERROR',
       'YAML_PARSE_ERROR',
       'NOT_FOUND',
+      'CONFLICT',
       'TRANSLATION_MISSING',
       'LLM_UNAVAILABLE',
       'LLM_LIMIT',
